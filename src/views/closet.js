@@ -110,7 +110,7 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
     save,
     !isNew && h('div', { class: 'row between' },
       h('button', { class: 'link', onclick: () => { s.close(); startAdd(it); } }, it.img ? 'Retake photo' : 'Add photo'),
-      h('button', { class: 'link danger', onclick: async () => { if (!confirm('Remove this piece from your closet?')) return; await delItem(it.id); s.close(); await reload(); render(); } }, 'Remove from closet')));
+      h('button', { class: 'link danger', onclick: async (e) => { if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = 'Tap again to remove'; return; } await delItem(it.id); s.close(); await reload(); render(); } }, 'Remove from closet')));
   const s = sheet(body, { wide: true });
 }
 
