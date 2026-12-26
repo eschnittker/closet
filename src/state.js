@@ -24,7 +24,8 @@ export async function refreshContext() {
 }
 
 // Pieces the stylist may use: confirmed, not archived.
-export const live = () => S.items.filter((i) => !i.pending && !i.archived);
+// With photosOnly (the default) a piece is not styled until it has a real photo. The sample closet is exempt.
+export const live = () => S.items.filter((i) => !i.pending && !i.archived && (i.img || i.sample || !S.settings.photosOnly));
 
 // Everything the stylist needs to know about the chosen day.
 export function dayContext() {

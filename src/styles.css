@@ -196,3 +196,5 @@ body.bedside .board { filter: brightness(.86); }
 
 .retype summary { font-size: 13px; color: var(--mute); cursor: pointer; padding: 6px 0; text-decoration: underline; text-underline-offset: 4px; list-style: none; }
 .retype[open] summary { margin-bottom: 12px; }
+.tile.todo > .piece-svg { opacity: .28; filter: grayscale(1); }
+.tile.todo { outline: 1px dashed var(--hair); outline-offset: -1px; background: none; }

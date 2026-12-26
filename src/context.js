@@ -151,7 +151,8 @@ export async function getCalendar(url) {
     if (c && c.url === url && Date.now() - c.at < 18e5) return parseIcs(c.text);
   } catch {}
   try {
-    const r = await fetch('/api/calendar?url=' + encodeURIComponent(url));
+    const r = await fetch(import.meta.env.BASE_URL + 'api/calendar?url=' + encodeURIComponent(url));
+    if (r.status === 404) throw new Error('calendar reading is not available on this host yet');
     if (!r.ok) throw new Error(await r.text());
     const text = await r.text();
     if (!text.includes('BEGIN:VCALENDAR')) throw new Error('Not a calendar feed');

@@ -140,18 +140,18 @@ export function closetView() {
   const items = S.items.filter((i) => !i.pending);
   const pending = S.items.filter((i) => i.pending);
   const shown = items.filter((i) => S.filter === 'all' || catOf(i) === S.filter)
-    .sort((a, b) => CATS.findIndex(([c]) => c === catOf(a)) - CATS.findIndex(([c]) => c === catOf(b)) || b.created - a.created);
+    .sort((a, b) => (!!b.img || !!b.sample) - (!!a.img || !!a.sample) || CATS.findIndex(([c]) => c === catOf(a)) - CATS.findIndex(([c]) => c === catOf(b)) || b.created - a.created);
   const needPhoto = items.filter((i) => !i.img && !i.sample).length;
   return h('section', { class: 'closet' },
     h('header', { class: 'masthead' },
       h('div', {}, h('p', { class: 'eyebrow' }, `${items.length} piece${items.length === 1 ? '' : 's'}`), h('h1', { class: 'display' }, 'The ', h('em', {}, 'Closet'))),
       h('button', { class: 'btn primary', onclick: () => startAdd() }, '+ Add pieces')),
     pending.length ? h('button', { class: 'banner', onclick: reviewInbox }, h('strong', {}, `${pending.length} pieces found in your inbox`), h('span', {}, 'Tap to confirm what you kept →')) : null,
-    needPhoto ? h('p', { class: 'fine' }, `${needPhoto} piece${needPhoto === 1 ? ' is' : 's are'} still a sketch. Open one and tap "Add photo" when you have a minute.`) : null,
+    needPhoto ? h('p', { class: 'fine' }, `${needPhoto} piece${needPhoto === 1 ? '' : 's'} waiting for a photo${S.settings.photosOnly ? ', and left out of outfits until then' : ''}. Tap one to photograph it.`) : null,
     h('div', { class: 'chips' }, ...[['all', 'All'], ...CATS].map(([c, l]) => h('button', { class: 'chip' + (S.filter === c ? ' on' : ''), onclick: () => { S.filter = c; render(); } }, l))),
     shown.length
-      ? h('div', { class: 'grid' }, ...shown.map((it, i) => h('button', { class: 'card', style: { '--i': Math.min(i, 20) }, onclick: () => editItem(it) },
-        h('span', { class: 'tile' }, visual(it), it.fav && h('i', { class: 'fav' }, '♥'), !it.img && !it.sample && h('i', { class: 'tag' }, 'sketch')),
+      ? h('div', { class: 'grid' }, ...shown.map((it, i) => h('button', { class: 'card', style: { '--i': Math.min(i, 20) }, onclick: () => (!it.img && !it.sample ? startAdd(it) : editItem(it)) },
+        h('span', { class: 'tile' + (!it.img && !it.sample ? ' todo' : '') }, visual(it), it.fav && h('i', { class: 'fav' }, '♥'), !it.img && !it.sample && h('i', { class: 'tag' }, '+ photo')),
         h('span', { class: 'card-name' }, it.name || nameOf(it)),
         h('span', { class: 'card-meta' }, it.wears?.length ? `worn ${it.wears.length}×` : 'unworn'))))
       : h('div', { class: 'empty' }, h('p', {}, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: () => startAdd() }, 'Add pieces')));

@@ -8,6 +8,6 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(caches.open(C).then(async (c) => {
     const hit = await c.match(e.request);
     const net = fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
-    return e.request.mode === 'navigate' ? net.then((r) => r || c.match('/')) : (hit || net);
+    return e.request.mode === 'navigate' ? net.then((r) => r || c.match(self.registration.scope)) : (hit || net);
   }));
 });

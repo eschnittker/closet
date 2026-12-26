@@ -34,7 +34,7 @@ export function newItem(sub, patch = {}) {
   return { id: uid(), sub, cat: t.cat, name: '', color: '#888888', warmth: t.w ?? 2, formality: t.f ?? 2, comfort: t.c ?? 2, active: false, wears: [], fav: false, created: Date.now(), ...patch };
 }
 
-const DEFAULTS = { unit: 'F', loc: null, ics: '', cycle: { on: false, lastStart: '', length: 28, period: 5 }, occasionOverride: {}, sample: false };
+const DEFAULTS = { unit: 'F', loc: null, ics: '', cycle: { on: false, lastStart: '', length: 28, period: 5 }, occasionOverride: {}, sample: false, photosOnly: true };
 export function settings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('closet.settings')) }; } catch { return { ...DEFAULTS }; }
 }

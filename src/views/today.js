@@ -72,6 +72,9 @@ function welcome() {
 
 export function todayView() {
   const closet = live();
+  if (!closet.length && S.items.some((i) => !i.pending)) return h('section', { class: 'welcome' }, h('p', { class: 'eyebrow' }, 'Almost'), h('h1', { class: 'display' }, 'Photos ', h('em', {}, 'first.')),
+    h('p', { class: 'lede' }, 'Your pieces are listed, but outfits are built only from pieces with a real photo. Photograph a top, a bottom and a pair of shoes and the first look appears.'),
+    h('button', { class: 'btn primary', onclick: () => { S.tab = 'closet'; render(); } }, 'Go to the closet'));
   if (!closet.length) return welcome();
   const ctx = dayContext();
   const log = S.logs[ctx.date];

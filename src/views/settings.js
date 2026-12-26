@@ -52,6 +52,10 @@ export function settingsView() {
         h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { cyc({ lastStart: iso(new Date()) }); toast('Noted. Day 1.'); } }, 'Period started today'),
           ph && h('span', { class: 'muted' }, `Today: ${ph.phase}, day ${ph.day}`)))),
 
+    h('div', { class: 'panel' }, h('h2', {}, 'Photos'),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.photosOnly, onchange: (e) => set({ photosOnly: e.target.checked }) }), 'Only style pieces that have a real photo'),
+      h('p', { class: 'fine' }, 'Fastest way to add one: lay the piece flat, shoot from above. Or on a shop page or order email, press and hold the product photo, save it to Photos, then add it here.')),
+
     h('div', { class: 'panel' }, h('h2', {}, 'Bedside'),
       h('p', { class: 'fine' }, 'On your iPad: open this page in Safari → Share → Add to Home Screen. Then tap ☾ on the Today screen: the screen stays awake and shows tomorrow’s look after 7pm. One tap in the morning and it is laid out.')),
 
