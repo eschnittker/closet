@@ -33,7 +33,7 @@ function looksFor(ctx) {
     const sw = S.look.picked[i];
     if (!sw) return;
     const again = buildOutfit(closet, ctx, { locked: { ...o.slots, ...sw }, strict: true, seed: key });
-    if (again) { again.switched = Object.keys(sw); again.lesson = again.lessons.find((l) => l.key === o.lesson?.key) || again.lessons[0]; list[i] = again; }
+    if (again) { again.switched = Object.keys(sw); again.name = o.name; again.lesson = again.lessons.find((l) => l.key === o.lesson?.key) || again.lessons[0]; list[i] = again; }
   });
   return list;
 }
@@ -133,7 +133,7 @@ export function todayView() {
       h('button', { class: 'btn', onclick: () => feelSheet(ctx) }, 'Change the plan'), h('button', { class: 'btn primary', onclick: () => startAdd() }, 'Add pieces')));
   }
 
-  const name = fixed ? (log.plan?.name || lookName(outfit, ctx, 0)) : lookName(outfit, ctx, idx, { shoes: outfit.switched?.includes('shoes') });
+  const name = fixed ? (log.plan?.name || lookName(outfit, ctx, 0)) : outfit.switched?.includes('shoes') ? lookName(outfit, ctx, idx, { shoes: true }) : outfit.name || lookName(outfit, ctx, idx);
   const stage = h('div', { class: 'stage' }, board(outfit, { onpiece: fixed ? null : (slot) => switchSheet(ctx, outfit, idx, slot) }));
 
   if (S.bedside) {

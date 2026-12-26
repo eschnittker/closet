@@ -43,7 +43,7 @@ export function looksView() {
       // Open the look on Tomorrow with this piece pinned, ready to "Add to tomorrow".
       onclick: () => { S.pin = subject.id; S.dayOffset = 1; S.look = { key: '', idx: 0, picked: {} }; S.wantIdx = i; go('tomorrow'); },
     }, board(o, { mini: true }),
-      h('div', {}, h('p', { class: 'eyebrow' }, `Look ${i + 1}`), h('h3', {}, lookName(o, ctx, i)), h('p', { class: 'sub' }, o.lesson.title), h('p', { class: 'fine' }, describe(o, subject) + (o.indoor ? ' · for indoors' : '')),
+      h('div', {}, h('p', { class: 'eyebrow' }, `Look ${i + 1}`), h('h3', {}, o.name || lookName(o, ctx, i)), h('p', { class: 'sub' }, o.lesson.title), h('p', { class: 'fine' }, describe(o, subject) + (o.indoor ? ' · for indoors' : '')),
         h('span', { class: 'link' }, 'See the look', icon('next'))))))
       : h('p', { class: 'sub' }, 'Photograph a piece or two that could go with it and the looks will appear here.'),
     looks.length && looks.length < 3 ? h('p', { class: 'fine' }, `That is every distinct look this closet supports for it right now. A different bag or earrings is a finishing touch, not another look.`) : null,
