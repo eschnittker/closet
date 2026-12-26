@@ -1,0 +1,124 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildOutfit, suggest, gaps, weatherNeeds, TYPES } from '../src/engine.js';
+import { parseIcs, eventsOn, occasionFrom, cyclePhase } from '../src/context.js';
+import { colorFamily, pairScore } from '../src/color.js';
+
+let n = 0;
+const it = (sub, color, extra = {}) => { const t = TYPES[sub]; return { id: 'i' + n++, sub, cat: t.cat, color, warmth: t.w ?? 2, formality: t.f ?? 2, comfort: t.c ?? 2, wears: [], ...extra }; };
+const closet = [
+  it('tee', '#f5f2ea'), it('tee', '#171717'), it('sweater', '#cdbba0'), it('shirt', '#fbfaf5'), it('tank', '#4a6076', { active: true }),
+  it('jeans', '#52749c'), it('trousers', '#18181b', { formality: 3 }), it('shorts', '#d9cdb6'), it('leggings', '#121214', { active: true }), it('skirt', '#f4f1ea'),
+  it('dress', '#141414', { formality: 3 }), it('blazer', '#232a3d'), it('coat', '#b38b5d'),
+  it('sneakers', '#f2efe8'), it('boots', '#1b1817'), it('heels', '#151515'), it('sandals', '#b98a5a'), it('sneakers', '#3a3f48', { active: true }),
+  it('tote', '#4a3327'), it('scarf', '#9d3528'),
+];
+const ctx = (o = {}) => ({ date: '2026-12-26', occasion: 'work', feels: 60, rainChance: 0, ...o });
+
+test('colour families', () => {
+  assert.equal(colorFamily('#ffffff'), 'white'); assert.equal(colorFamily('#111111'), 'black');
+  assert.equal(colorFamily('#232a3d'), 'navy'); assert.equal(colorFamily('#52749c'), 'denim');
+  assert.equal(colorFamily('#b38b5d'), 'camel'); assert.equal(colorFamily('#b4532f'), 'orange');
+  assert.ok(pairScore('#c8452b', '#7a2fa0').s < pairScore('#c8452b', '#18181b').s);
+});
+
+test('cold day gets a coat and no shorts or sandals', () => {
+  for (let i = 0; i < 40; i++) {
+    const o = buildOutfit(closet, ctx({ feels: 30 }), { seed: 's' + i });
+    assert.ok(o.slots.outer, 'outer required');
+    assert.notEqual(o.slots.bottom?.sub, 'shorts'); assert.notEqual(o.slots.shoes?.sub, 'sandals');
+  }
+});
+
+test('hot day has no layer, sweater or boots', () => {
+  for (let i = 0; i < 40; i++) {
+    const o = buildOutfit(closet, ctx({ feels: 88, occasion: 'easy' }), { seed: 's' + i });
+    assert.ok(!o.slots.outer); assert.notEqual(o.slots.top?.sub, 'sweater'); assert.notEqual(o.slots.shoes?.sub, 'boots');
+  }
+});
+
+test('rain picks closed shoes', () => {
+  for (let i = 0; i < 20; i++) assert.ok(['sneakers', 'boots'].includes(buildOutfit(closet, ctx({ rainChance: 80 }), { seed: 'r' + i }).slots.shoes.sub));
+});
+
+test('active day uses activewear', () => {
+  const o = buildOutfit(closet, ctx({ occasion: 'active' }), { seed: 'a' });
+  assert.ok(o.slots.top.active && o.slots.bottom.active && o.slots.shoes.active);
+});
+
+test('big meeting is never a tee with shorts', () => {
+  for (let i = 0; i < 40; i++) {
+    const o = buildOutfit(closet, ctx({ occasion: 'meeting' }), { seed: 'm' + i });
+    assert.notEqual(o.slots.bottom?.sub, 'shorts'); assert.ok(!o.items.some((x) => x.active));
+  }
+});
+
+test('period avoids light bottoms', () => {
+  for (let i = 0; i < 40; i++) {
+    const o = buildOutfit(closet, ctx({ occasion: 'easy', feels: 72, cycle: { phase: 'menstrual', day: 2 } }), { seed: 'c' + i });
+    assert.ok(!['skirt', 'shorts'].includes(o.slots.bottom?.sub), o.slots.bottom?.sub);
+  }
+});
+
+test('same day gives the same outfit; yesterday\'s pieces rest', () => {
+  const a = buildOutfit(closet, ctx(), { seed: 'x' }), b = buildOutfit(closet, ctx(), { seed: 'x' });
+  assert.deepEqual(a.items.map((i) => i.id), b.items.map((i) => i.id));
+  const worn = closet.map((i) => (i.id === a.slots.top?.id ? { ...i, wears: ['2026-12-25'] } : i));
+  if (a.slots.top) assert.notEqual(buildOutfit(worn, ctx(), { seed: 'x', jitter: 0 }).slots.top?.id, a.slots.top.id);
+});
+
+test('strict swap changes only the requested piece', () => {
+  const a = buildOutfit(closet, ctx({ feels: 45 }), { seed: 'q' });
+  const locked = { ...a.slots }; delete locked.shoes;
+  const b = buildOutfit(closet, ctx({ feels: 45 }), { locked, strict: true, fill: 'shoes', exclude: new Set([a.slots.shoes.id]), seed: 'q2' });
+  assert.notEqual(b.slots.shoes.id, a.slots.shoes.id);
+  for (const k of Object.keys(locked)) assert.equal(b.slots[k].id, a.slots[k].id);
+  assert.deepEqual(Object.keys(b.slots).sort(), Object.keys(a.slots).sort());
+});
+
+test('suggest returns distinct looks; empty closet returns none', () => {
+  const s = suggest(closet, ctx(), 3);
+  assert.equal(s.length, 3);
+  assert.equal(new Set(s.map((o) => [o.slots.top?.id, o.slots.bottom?.id, o.slots.dress?.id].join())).size, 3);
+  assert.deepEqual(suggest([], ctx(), 3), []);
+  assert.equal(buildOutfit([it('tee', '#fff')], ctx()), null);
+});
+
+test('gaps finds missing staples and credits owned ones', () => {
+  const g = gaps(closet);
+  assert.ok(g.find((x) => x.id === 'white-tee').have);
+  assert.ok(!g.find((x) => x.id === 'belt').have);
+  assert.ok(g.find((x) => x.id === 'flats').unlocks > 0);
+});
+
+test('weather thresholds', () => {
+  assert.equal(weatherNeeds(30).outer, 'required'); assert.equal(weatherNeeds(72).outer, 'none'); assert.equal(weatherNeeds(null).warmth, 2);
+});
+
+test('calendar: recurring, all-day, cancelled, keywords', () => {
+  const ics = ['BEGIN:VCALENDAR',
+    'BEGIN:VEVENT', 'SUMMARY:Team standup', 'DTSTART;TZID=America/Chicago:20260105T090000', 'RRULE:FREQ=WEEKLY;BYDAY=MO,WE', 'EXDATE;TZID=America/Chicago:20261223T090000', 'END:VEVENT',
+    'BEGIN:VEVENT', 'SUMMARY:Client pitch\\, Acme', 'DTSTART:20261228T150000', 'END:VEVENT',
+    'BEGIN:VEVENT', 'SUMMARY:Pilates', 'DTSTART:20261229T070000', 'STATUS:CANCELLED', 'END:VEVENT',
+    'BEGIN:VEVENT', 'SUMMARY:Long title that is', ' folded', 'DTSTART;VALUE=DATE:20261230', 'END:VEVENT',
+    'BEGIN:VEVENT', 'SUMMARY:Biweekly', 'DTSTART:20261201T100000', 'RRULE:FREQ=WEEKLY;INTERVAL=2', 'END:VEVENT',
+    'END:VCALENDAR'].join('\r\n');
+  const ev = parseIcs(ics);
+  const on = (d) => eventsOn(ev, new Date(d + 'T12:00:00'));
+  assert.deepEqual(on('2026-12-28').map((e) => e.title), ['Team standup', 'Client pitch, Acme']);
+  assert.equal(occasionFrom(on('2026-12-28'), new Date('2026-12-28T12:00')).occasion, 'meeting');
+  assert.equal(on('2026-12-23').length, 0, 'EXDATE respected');
+  assert.deepEqual(on('2026-12-29').map((e) => e.title), ['Biweekly'], 'cancelled dropped, biweekly hits');
+  assert.equal(on('2026-12-22').length, 0, 'biweekly skips off week');
+  assert.ok(on('2026-12-30').some((e) => e.allDay && e.title === 'Long title that isfolded'), 'folded line + all-day');
+  assert.equal(occasionFrom([], new Date('2026-12-26T12:00')).occasion, 'easy');
+});
+
+test('cycle phases', () => {
+  const c = { on: true, lastStart: '2026-12-01', length: 28, period: 5 };
+  assert.equal(cyclePhase(c, '2026-12-02').phase, 'menstrual');
+  assert.equal(cyclePhase(c, '2026-12-14').phase, 'ovulatory');
+  assert.equal(cyclePhase(c, '2026-12-27').phase, 'late luteal');
+  assert.equal(cyclePhase(c, '2026-12-29').day, 1);
+  assert.equal(cyclePhase({ ...c, on: false }, '2026-12-02'), null);
+});
