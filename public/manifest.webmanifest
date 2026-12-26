@@ -1,12 +1,12 @@
 {
-  "name": "The Daily Edit",
-  "short_name": "Daily Edit",
-  "description": "Your closet, styled for today.",
+  "name": "Already Yours",
+  "short_name": "Already Yours",
+  "description": "Fewer clothes, more outfits. Everything here is already yours.",
   "start_url": ".",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#f3eee4",
-  "theme_color": "#f3eee4",
+  "background_color": "#fcfaf4",
+  "theme_color": "#fcfaf4",
   "icons": [
     { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
     { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }

@@ -1,21 +1,26 @@
-import { h, visual, sheet, seg, toast, board } from '../ui.js';
-import { S, render, reload, live, dayContext } from '../state.js';
-import { TYPES, CATS, catOf, pairingsFor, nameOf } from '../engine.js';
+// Shop the closet: a catalogue of things that are already paid for.
+import { h, visual, sheet, seg, toast, wordmark, icon } from '../ui.js';
+import { S, render, reload, go } from '../state.js';
+import { TYPES, CATS, catOf, nameOf } from '../engine.js';
 import { colorFamily } from '../color.js';
 import { putItem, delItem, newItem } from '../store.js';
 import { garmentSvg } from '../garments.js';
 import { processPhoto } from '../cutout.js';
 
+const display = (it) => it.name || nameOf(it);
+const needsPhoto = (it) => !it.img && !it.sample;
+const money = (n) => '$' + (Number.isInteger(n) ? n : n.toFixed(2));
+
 // ---- Adding ----------------------------------------------------------------
-// Pick many photos at once; each is cut out on-device, then you tag them one by one (type is a single tap).
+// Pick many photos at once; each is cut out on the device, then tagged one by one (type is a single tap).
 export function startAdd(forItem) {
   const input = h('input', { type: 'file', accept: 'image/*', multiple: !forItem, style: { display: 'none' } });
   input.onchange = async () => {
     const files = [...input.files]; input.remove();
     if (!files.length) return;
-    const status = h('p', { class: 'lede' }, 'Starting');
+    const status = h('p', { class: 'sub' }, 'Starting');
     const bar = h('div', { class: 'bar' }, h('i'));
-    const s = sheet(h('div', { class: 'working' }, h('p', { class: 'eyebrow' }, 'Cutting out'), status, bar,
+    const s = sheet(h('div', { class: 'working' }, h('h2', { class: 'title sm' }, 'Cutting out'), status, bar,
       h('p', { class: 'fine' }, 'This happens on your device. The first photo takes longer while the cut-out tool downloads once.')));
     const done = []; let uncut = 0;
     for (let i = 0; i < files.length; i++) {
@@ -54,10 +59,8 @@ function typePicker(it, onpick) {
     grid.append(h('p', { class: 'eyebrow' }, label));
     const row = h('div', { class: 'type-row' });
     for (const [sub, t] of Object.entries(TYPES).filter(([, t]) => t.cat === cat)) {
-      row.append(h('button', {
-        type: 'button', class: 'type' + (it.sub === sub && !it.draft ? ' on' : ''),
-        onclick: () => { grid.querySelectorAll('.on').forEach((e) => e.classList.remove('on')); row.querySelector(`[data-sub="${sub}"]`).classList.add('on'); onpick(sub); },
-        'data-sub': sub,
+      row.append(h('button', { type: 'button', class: 'type' + (it.sub === sub && !it.draft ? ' on' : ''), 'data-sub': sub,
+        onclick: (e) => { grid.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); e.currentTarget.classList.add('on'); onpick(sub); },
       }, h('span', { html: garmentSvg(sub, '#d8cfbf') }), t.label));
     }
     grid.append(row);
@@ -70,14 +73,15 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
   let picked = !isNew;
   const preview = h('div', { class: 'preview' }, visual(draft));
   const repaint = () => { if (!draft.img) preview.replaceChildren(visual(draft)); };
-  const name = h('input', { class: 'field', placeholder: 'Name it (optional), e.g. "Rust mohair knit"', value: draft.name || '', oninput: (e) => { draft.name = e.target.value; } });
-  const color = h('input', { type: 'color', value: draft.color, 'aria-label': 'Colour', oninput: (e) => { draft.color = e.target.value; fam.textContent = colorFamily(draft.color); repaint(); } });
+  const text = (key, ph, extra = {}) => h('input', { class: 'field', placeholder: ph, value: draft[key] ?? '', oninput: (e) => { draft[key] = extra.type === 'number' ? (e.target.value === '' ? null : +e.target.value) : e.target.value; }, ...extra });
   const fam = h('span', { class: 'muted' }, colorFamily(draft.color));
-  const dials = h('div', { class: 'dials' });
+  const color = h('input', { type: 'color', value: draft.color, 'aria-label': 'Colour', oninput: (e) => { draft.color = e.target.value; fam.textContent = colorFamily(draft.color); repaint(); } });
+  const dials = h('div', { class: 'stack' });
   const paintDials = () => dials.replaceChildren(
-    h('label', {}, 'Warmth', seg([[1, 'Light'], [2, 'Mid'], [3, 'Warm']], draft.warmth, (v) => { draft.warmth = v; })),
-    h('label', {}, 'Dressiness', seg([[1, 'Casual'], [2, 'Smart'], [3, 'Dressy']], draft.formality, (v) => { draft.formality = v; })),
-    h('label', {}, 'Feel', seg([[1, 'Structured'], [2, 'Easy'], [3, 'Soft']], draft.comfort, (v) => { draft.comfort = v; })),
+    h('label', { class: 'f' }, 'Warmth', seg([[1, 'Light'], [2, 'Mid'], [3, 'Warm']], draft.warmth, (v) => { draft.warmth = v; })),
+    h('label', { class: 'f' }, 'Dressiness', seg([[1, 'Casual'], [2, 'Smart'], [3, 'Dressy']], draft.formality, (v) => { draft.formality = v; })),
+    h('label', { class: 'f' }, 'Feel', seg([[1, 'Structured'], [2, 'Easy'], [3, 'Soft']], draft.comfort, (v) => { draft.comfort = v; })),
+    ['bottom', 'dress'].includes(draft.cat) && h('label', { class: 'f' }, 'Waistband', seg([[undefined, 'Not sure yet'], ['easy', 'Easy'], ['structured', 'Structured']], draft.waist, (v) => { draft.waist = v; })),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!draft.active, onchange: (e) => { draft.active = e.target.checked; } }), 'Activewear'));
   paintDials();
   const types = typePicker(draft, (sub) => {
@@ -85,74 +89,101 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
     Object.assign(draft, { sub, cat: t.cat, warmth: t.w ?? 2, formality: t.f ?? 2, comfort: t.c ?? 2 });
     paintDials(); repaint(); save.disabled = false;
   });
-
   const save = h('button', { class: 'btn primary', disabled: !picked, onclick: async () => {
     delete draft.draft; Object.assign(it, draft);
     await putItem(it); s.close();
     if (onDone) onDone(); else { await reload(); render(); }
   } }, isNew ? (remaining ? `Save · ${remaining} more` : 'Save') : 'Save');
 
-  const pairs = !isNew && !it.pending ? pairingsFor(it, live(), dayContext(), 3) : [];
   const body = h('div', { class: 'edit' },
-    h('div', { class: 'edit-top' }, preview,
-      h('div', { class: 'edit-fields' },
-        h('p', { class: 'eyebrow' }, isNew ? 'What is it?' : (TYPES[it.sub]?.label || 'Piece')),
-        name, h('div', { class: 'row' }, color, fam),
-        !isNew && h('p', { class: 'fine' }, it.wears?.length ? `Worn ${it.wears.length}× · last ${it.wears[it.wears.length - 1]}` : 'Not worn yet'),
-        it.source && h('p', { class: 'fine' }, `${it.source}${it.bought ? ' · ' + it.bought : ''}`))),
-    isNew ? types : h('details', { class: 'retype' }, h('summary', {}, 'Change type'), types), dials,
-    pairs.length ? h('div', { class: 'block' }, h('p', { class: 'eyebrow' }, 'Pairs well with'),
-      h('div', { class: 'more-row' }, ...pairs.map((o) => h('div', { class: 'more-card static' }, board(o, { mini: true }),
-        h('span', {}, o.items.filter((x) => x.id !== it.id && ['top', 'bottom', 'dress', 'outer'].includes(catOf(x))).map(nameOf).join(' + ')))))) : null,
-    h('div', { class: 'row end' },
-      !isNew && h('button', { class: 'link danger', onclick: async () => { if (!confirm('Remove this piece from your closet?')) return; await delItem(it.id); s.close(); await reload(); render(); } }, 'Remove'),
-      !isNew && h('button', { class: 'btn', onclick: () => { s.close(); startAdd(it); } }, it.img ? 'Retake photo' : 'Add photo'),
-      !isNew && h('button', { class: 'btn', onclick: async () => { it.fav = !it.fav; await putItem(it); s.close(); await reload(); render(); } }, it.fav ? '♥ Favourite' : '♡ Favourite'),
-      isNew && h('button', { class: 'link', onclick: () => { s.close(); onDone?.(); } }, 'Skip this one'),
-      save));
+    h('h2', { class: 'title sm' }, isNew ? 'What is it?' : 'Edit this piece'),
+    h('div', { class: 'row', style: { flexWrap: 'nowrap', alignItems: 'flex-start' } }, preview,
+      h('div', { class: 'stack', style: { flex: 1, minWidth: 0 } }, text('name', 'Name, e.g. Gingham dress'), text('source', 'Brand'), h('div', { class: 'row' }, color, fam))),
+    isNew ? types : h('details', {}, h('summary', { class: 'link' }, 'Change type'), types),
+    dials,
+    h('details', { open: !isNew && !!(draft.fiber || draft.price || draft.note) }, h('summary', { class: 'link' }, 'Fabric, price and a note'),
+      h('div', { class: 'stack', style: { paddingTop: '8px' } },
+        h('label', { class: 'f' }, 'Fabric, as the care label says', text('fiber', 'e.g. 100% cotton')),
+        h('label', { class: 'f' }, 'Price paid', text('price', 'e.g. 228', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' })),
+        h('label', { class: 'f' }, 'A note in your own words', text('note', 'e.g. Lovely, but what goes over it?')))),
+    isNew && h('button', { class: 'link quiet', onclick: () => { s.close(); onDone?.(); } }, 'Skip this one'),
+    save,
+    !isNew && h('div', { class: 'row between' },
+      h('button', { class: 'link', onclick: () => { s.close(); startAdd(it); } }, it.img ? 'Retake photo' : 'Add photo'),
+      h('button', { class: 'link danger', onclick: async () => { if (!confirm('Remove this piece from your closet?')) return; await delItem(it.id); s.close(); await reload(); render(); } }, 'Remove from closet')));
   const s = sheet(body, { wide: true });
 }
 
-// ---- Inbox review ----------------------------------------------------------
-// Pieces found in order emails arrive unconfirmed. Keep / gone, one card at a time.
+// ---- A piece's own page ------------------------------------------------------
+export function showItem(it) {
+  const wears = it.wears?.length || 0;
+  const set = async (patch) => { Object.assign(it, patch); await putItem(it); await reload(); render(); };
+  const s = sheet(h('div', { class: 'detail' },
+    h('span', { class: 'tile tall' }, visual(it),
+      h('button', { class: 'keeper', 'aria-label': it.fav ? 'Remove from keepers' : 'Mark as a keeper', onclick: async () => { await set({ fav: !it.fav }); s.close(); showItem(it); } },
+        it.fav && h('i', { class: 'gingham' }), it.fav && 'Keeper', h('span', { class: 'ic', html: icon('heart').innerHTML, style: it.fav ? { fill: 'currentColor' } : null }))),
+    h('div', {}, it.source && h('p', { class: 'eyebrow' }, it.source), h('h2', { class: 'title' }, display(it)),
+      h('p', { class: 'sub' }, it.fiber || 'Fabric not checked yet')),
+    h('div', { class: 'stats' },
+      h('div', {}, h('span', {}, 'Wears'), h('b', {}, wears)),
+      // Cost per wear only when both the price and at least one logged wear are known.
+      h('div', {}, h('span', {}, 'Cost per wear'), h('b', {}, it.price && wears ? money(Math.round((it.price / wears) * 100) / 100) : '—')),
+      h('div', {}, h('span', {}, 'Paid'), h('b', {}, it.price ? money(it.price) : '—'))),
+    it.note && h('p', { class: 'quote' }, `“${it.note}”`),
+    it.hamper && h('p', { class: 'fine' }, 'In the hamper, so it is left out of looks.'),
+    needsPhoto(it) ? h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(it); } }, icon('plus'), 'Add a photo')
+      : h('button', { class: 'btn primary', disabled: !!it.hamper, onclick: () => { s.close(); S.subject = it.id; go('looks'); } }, icon('hanger'), `Style this ${TYPES[it.sub]?.label.split(' /')[0].toLowerCase() || 'piece'}`),
+    h('div', { class: 'row between' },
+      h('button', { class: 'link', onclick: async () => { await set({ hamper: !it.hamper }); s.close(); toast(it.hamper ? 'In the hamper. Left out until it is clean.' : 'Fresh out of the laundry.'); } }, it.hamper ? 'Back from the laundry' : 'Send to the hamper'),
+      h('button', { class: 'link', onclick: () => { s.close(); editItem(it); } }, 'Edit'))), { wide: true });
+}
+
+// ---- Inbox review tray -------------------------------------------------------
+// A purchase is a clue. Each find gets one quick answer; "Unsure" keeps it in the tray.
 function reviewInbox() {
   const queue = S.items.filter((i) => i.pending);
   const card = h('div', { class: 'review' });
   const s = sheet(card);
   const show = () => {
     const it = queue[0];
-    if (!it) { s.close(); reload().then(render); return toast('Inbox reviewed.'); }
-    const decide = async (keep) => { queue.shift(); if (keep) { it.pending = false; await putItem(it); } else await delItem(it.id); show(); };
+    if (!it) { s.close(); reload().then(render); return toast('Tray reviewed.'); }
+    const decide = async (keep) => { queue.shift(); if (keep === true) { it.pending = false; await putItem(it); } else if (keep === false) await delItem(it.id); show(); };
     card.replaceChildren(
       h('p', { class: 'eyebrow' }, `From your inbox · ${queue.length} left`),
-      h('div', { class: 'preview' }, visual(it)),
-      h('h2', { class: 'display sm' }, it.name || TYPES[it.sub].label),
-      h('p', { class: 'muted' }, [it.source, it.bought, it.maybeReturned && 'may have been returned'].filter(Boolean).join(' · ')),
-      h('div', { class: 'row' },
-        h('button', { class: 'btn', onclick: () => decide(false) }, 'Returned / gone'),
-        h('button', { class: 'btn primary', onclick: () => decide(true) }, 'Still have it')));
+      h('span', { class: 'tile tall' }, visual(it)),
+      h('h2', { class: 'title sm' }, display(it)),
+      h('p', { class: 'sub' }, [it.source, it.bought, it.maybeReturned && 'may have been returned'].filter(Boolean).join(' · ')),
+      h('button', { class: 'btn primary', onclick: () => decide(true) }, 'Still own it'),
+      h('div', { class: 'grid2', style: { width: '100%' } },
+        h('button', { class: 'btn small', onclick: () => decide(false) }, 'Returned'),
+        h('button', { class: 'btn small', onclick: () => decide(false) }, 'It was a gift')),
+      h('button', { class: 'link quiet', onclick: () => decide(null) }, 'Unsure, ask me later'));
   };
   show();
 }
 
-// ---- Grid ------------------------------------------------------------------
+// ---- The catalogue -------------------------------------------------------------
+const GROUPS = [['all', 'All'], ['clothes', 'Clothes'], ['shoes', 'Shoes'], ['accessory', 'Accessories']];
+const groupOf = (it) => (catOf(it) === 'shoes' ? 'shoes' : ['bag', 'accessory'].includes(catOf(it)) ? 'accessory' : 'clothes');
+
 export function closetView() {
   const items = S.items.filter((i) => !i.pending);
   const pending = S.items.filter((i) => i.pending);
-  const shown = items.filter((i) => S.filter === 'all' || catOf(i) === S.filter)
-    .sort((a, b) => (!!b.img || !!b.sample) - (!!a.img || !!a.sample) || CATS.findIndex(([c]) => c === catOf(a)) - CATS.findIndex(([c]) => c === catOf(b)) || b.created - a.created);
-  const needPhoto = items.filter((i) => !i.img && !i.sample).length;
-  return h('section', { class: 'closet' },
-    h('header', { class: 'masthead' },
-      h('div', {}, h('p', { class: 'eyebrow' }, `${items.length} piece${items.length === 1 ? '' : 's'}`), h('h1', { class: 'display' }, 'The ', h('em', {}, 'Closet'))),
-      h('button', { class: 'btn primary', onclick: () => startAdd() }, '+ Add pieces')),
-    pending.length ? h('button', { class: 'banner', onclick: reviewInbox }, h('strong', {}, `${pending.length} pieces found in your inbox`), h('span', {}, 'Tap to confirm what you kept →')) : null,
-    needPhoto ? h('p', { class: 'fine' }, `${needPhoto} piece${needPhoto === 1 ? '' : 's'} waiting for a photo${S.settings.photosOnly ? ', and left out of outfits until then' : ''}. Tap one to photograph it.`) : null,
-    h('div', { class: 'chips' }, ...[['all', 'All'], ...CATS].map(([c, l]) => h('button', { class: 'chip' + (S.filter === c ? ' on' : ''), onclick: () => { S.filter = c; render(); } }, l))),
+  const hamper = items.filter((i) => i.hamper);
+  const shown = items.filter((i) => S.filter === 'all' || groupOf(i) === S.filter)
+    .sort((a, b) => needsPhoto(a) - needsPhoto(b) || CATS.findIndex(([c]) => c === catOf(a)) - CATS.findIndex(([c]) => c === catOf(b)) || b.created - a.created);
+  const todo = items.filter(needsPhoto).length;
+  return h('section', {},
+    h('div', { class: 'top' }, wordmark(), h('button', { class: 'icon-btn', 'aria-label': 'Add pieces', onclick: () => startAdd() }, icon('plus'))),
+    h('div', { class: 'row between' }, h('h1', { class: 'title' }, 'My closet'), h('span', { class: 'sub' }, `${items.length} piece${items.length === 1 ? '' : 's'}`)),
+    pending.length ? h('button', { class: 'banner', onclick: reviewInbox }, h('b', {}, `${pending.length} finds from your inbox`), h('span', { class: 'fine' }, 'Tap to say what you still own')) : null,
+    hamper.length ? h('div', { class: 'banner' }, h('div', { class: 'row between' }, h('b', {}, `${hamper.length} in the hamper`),
+      h('button', { class: 'link', onclick: async () => { for (const i of hamper) { i.hamper = false; await putItem(i); } await reload(); render(); toast('Fresh out of the laundry.'); } }, 'All clean'))) : null,
+    h('div', { class: 'tabs' }, ...GROUPS.map(([g, l]) => h('button', { class: S.filter === g ? 'on' : '', onclick: () => { S.filter = g; render(); } }, l))),
+    todo ? h('p', { class: 'fine' }, `${todo} waiting for a photo${S.settings.photosOnly ? ', and left out of looks until then' : ''}. Tap one to photograph it.`) : null,
     shown.length
-      ? h('div', { class: 'grid' }, ...shown.map((it, i) => h('button', { class: 'card', style: { '--i': Math.min(i, 20) }, onclick: () => (!it.img && !it.sample ? startAdd(it) : editItem(it)) },
-        h('span', { class: 'tile' + (!it.img && !it.sample ? ' todo' : '') }, visual(it), it.fav && h('i', { class: 'fav' }, '♥'), !it.img && !it.sample && h('i', { class: 'tag' }, '+ photo')),
-        h('span', { class: 'card-name' }, it.name || nameOf(it)),
-        h('span', { class: 'card-meta' }, it.wears?.length ? `worn ${it.wears.length}×` : 'unworn'))))
-      : h('div', { class: 'empty' }, h('p', {}, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: () => startAdd() }, 'Add pieces')));
+      ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card', onclick: () => (needsPhoto(it) ? startAdd(it) : showItem(it)) },
+        h('span', { class: 'tile' + (needsPhoto(it) ? ' todo' : '') + (it.hamper ? ' out' : '') }, visual(it), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper')),
+        h('b', {}, display(it)), h('span', { class: 'm' }, it.source || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
+      : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: () => startAdd() }, icon('plus'), 'Add pieces')));
 }

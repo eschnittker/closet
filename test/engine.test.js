@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildOutfit, suggest, gaps, weatherNeeds, TYPES } from '../src/engine.js';
+import { buildOutfit, suggest, gaps, weatherNeeds, alternatives, lookName, TYPES } from '../src/engine.js';
 import { parseIcs, eventsOn, occasionFrom, cyclePhase } from '../src/context.js';
 import { colorFamily, pairScore } from '../src/color.js';
 
@@ -53,11 +53,30 @@ test('big meeting is never a tee with shorts', () => {
   }
 });
 
-test('period avoids light bottoms', () => {
+test('easy-on-my-waist never picks a structured waistband', () => {
+  const c2 = closet.map((i) => (i.sub === 'jeans' || i.sub === 'trousers' ? { ...i, waist: 'structured' } : i.sub === 'skirt' ? { ...i, waist: 'easy' } : i));
   for (let i = 0; i < 40; i++) {
-    const o = buildOutfit(closet, ctx({ occasion: 'easy', feels: 72, cycle: { phase: 'menstrual', day: 2 } }), { seed: 'c' + i });
-    assert.ok(!['skirt', 'shorts'].includes(o.slots.bottom?.sub), o.slots.bottom?.sub);
+    const o = buildOutfit(c2, ctx({ occasion: 'easy', feels: 66, comfort: 'waist' }), { seed: 'c' + i });
+    assert.notEqual((o.slots.bottom || o.slots.dress).waist, 'structured');
   }
+});
+
+test('a piece she changed out of is rested; a loved one is favoured', () => {
+  const tees = closet.filter((i) => i.sub === 'tee');
+  const fb = { [tees[0].id]: { yes: 0, changes: 0, changed: 2 }, [tees[1].id]: { yes: 3, changes: 0, changed: 0 } };
+  let bad = 0, good = 0;
+  for (let i = 0; i < 60; i++) { const o = buildOutfit(closet, ctx({ occasion: 'easy', feels: 74, fb }), { seed: 'f' + i }); if (o.slots.top?.id === tees[0].id) bad++; if (o.slots.top?.id === tees[1].id) good++; }
+  assert.ok(good > bad * 2, `${good} vs ${bad}`);
+});
+
+test('pinning one piece still yields distinct looks, and alternatives keep the rest', () => {
+  const dress = closet.find((i) => i.sub === 'dress');
+  const looks = suggest(closet, ctx({ feels: 45 }), 3, { locked: { dress } });
+  assert.ok(looks.length >= 2); assert.ok(looks.every((o) => o.slots.dress.id === dress.id));
+  assert.equal(new Set(looks.map((o) => o.items.map((x) => x.id).sort().join())).size, looks.length);
+  const alts = alternatives(closet, ctx({ feels: 45 }), looks[0].slots, 'shoes');
+  assert.ok(alts.length >= 2 && alts.every((a) => a.cat === 'shoes' && a.id !== looks[0].slots.shoes.id));
+  assert.match(lookName(looks[0], ctx(), 0), /^Saturday in /);
 });
 
 test('same day gives the same outfit; yesterday\'s pieces rest', () => {
@@ -79,7 +98,7 @@ test('strict swap changes only the requested piece', () => {
 test('suggest returns distinct looks; empty closet returns none', () => {
   const s = suggest(closet, ctx(), 3);
   assert.equal(s.length, 3);
-  assert.equal(new Set(s.map((o) => [o.slots.top?.id, o.slots.bottom?.id, o.slots.dress?.id].join())).size, 3);
+  assert.equal(new Set(s.map((o) => [o.slots.top?.id, o.slots.bottom?.id, o.slots.dress?.id, o.slots.outer?.id].join())).size, 3);
   assert.deepEqual(suggest([], ctx(), 3), []);
   assert.equal(buildOutfit([it('tee', '#fff')], ctx()), null);
 });

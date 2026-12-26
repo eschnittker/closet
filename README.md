@@ -1,13 +1,19 @@
-# The Daily Edit
+# Already Yours
 
-A digital closet that lays out what to wear each day as a flat lay, chosen for the weather, your calendar and (optionally) your cycle. Runs as an installable web app on iPhone and iPad. Everything is stored on the device; there is no account and no server database.
+Fewer clothes, more outfits. A closet app that treats what you own like a boutique where everything is already paid for. Installable web app for iPhone and iPad; all data stays on the device.
 
-## What it does
+## What works
 
-- **Today** — one outfit, laid out flat. Tap a piece to swap just that piece, or Shuffle for a new look. "Wear this" logs it so pieces rotate. After 7pm it plans tomorrow. ☾ is bedside mode (dark, screen stays awake).
-- **Closet** — add many photos at once; each is cut out from its background on the device. Type is one tap. Open a piece to see what it pairs with.
-- **Gaps** — which wardrobe staples are missing, ranked by how many pieces you own that each would pair with, plus what is gathering dust.
-- **Details** — location (weather via Open-Meteo, no key), private calendar link, cycle dates, backup export/import.
+- **Tomorrow / Today** — pick the plan and a comfort need ("Easy on my waist", "Soft layers", "Room to move"), get up to three looks from pieces you own, switch one piece while the rest stays put, **Add to tomorrow**, and get a $0.00 receipt. In the morning, "I am wearing this" logs the wear.
+- **Closet** — add photos (cut out on the device), a review tray for pieces found in order emails, a page per piece (brand, fabric, price, wears, cost per wear when known), and a laundry hamper.
+- **Looks** — one underworn piece, up to three ways to wear it.
+- **Journal** — "Did it stay on?" one-tap verdict after a real wear, what is in rotation this month, and what has not been worn.
+
+Planning and wearing are separate events. Only a confirmed wear counts, and verdicts feed back into what gets suggested.
+
+## Not built yet
+
+Care-label scanning, the 90% fiber review queue, mirror selfies, inspiration matching, the pre-purchase check, hourly weather, and sync between devices. Several of these need a paid AI vision service and would send photos off the device.
 
 ## Run it
 
@@ -18,15 +24,14 @@ npm test         # styling-logic tests
 npm run build    # production build in dist/
 ```
 
-Deploys as a static site. The calendar feature needs the one serverless function in `api/calendar.js` (works as-is on Vercel).
+Deploys as a static site (GitHub Pages workflow included). The optional calendar link needs the serverless function in `api/calendar.js`, which runs on Vercel but not on GitHub Pages.
 
 ## How the stylist decides
 
-`src/engine.js` scores each piece for the day (warmth vs "feels like" temperature, dressiness vs the kind of day, rain, recent wears, cycle phase) and scores colour pairings (`src/color.js`: neutrals anchor, one statement colour at a time). It is rules, not AI, so it works offline and costs nothing to run.
+`src/engine.js` scores each piece for the day: warmth against the "feels like" temperature, dressiness against the plan, the comfort need you chose, rain, recent wears, and your own verdicts. `src/color.js` scores colour pairings. It is rules, not AI, so it works offline and costs nothing. It cannot see prints, lengths or proportions, so its styling notes stick to colour, weather and plan.
 
-## Known limits
+## Privacy
 
-- iOS home-screen **widgets** need a native app; a web app cannot provide one. Add to Home Screen gives an app icon instead.
-- Data lives per device. Use Export/Import backup in Details to move it between iPhone and iPad.
-- The cycle phase is an estimate from dates, not medical tracking.
-- Background removal uses `@imgly/background-removal` (AGPL), which downloads its model from `staticimgly.com` on first use. If that fails, the original photo is kept.
+Closet, photos, comfort notes and cycle dates are stored only on the device. What leaves it: town coordinates to Open-Meteo for weather, the calendar link through the proxy if you add one, fonts from Google Fonts, and a one-time download of the cut-out model from `staticimgly.com` (`@imgly/background-removal`, AGPL).
+
+Visual direction: the "Already Yours" mobile design guide (buttercream, oxblood, olive; Fraunces, Manrope, DM Sans, DM Mono; upright flat lay on a 354 × 338 canvas).

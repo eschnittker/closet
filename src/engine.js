@@ -88,21 +88,27 @@ function itemScore(it, ctx, need) {
   if (need.hot && ['sweater', 'boots', 'coat'].includes(it.sub)) s -= 2;
   if (ctx.occasion === 'active') s += it.active ? 2 : (cat === 'bag' || cat === 'accessory' ? 0 : -1.2);
   else if (it.active && occ.f > 1) s -= 1.5;
-  // Cycle: a gentle thumb on the scale, never a rule.
-  const ph = ctx.cycle?.phase;
-  if (ph === 'menstrual' || ph === 'late luteal') {
-    s += ((it.comfort ?? 2) - 2) * 0.5;
-    if (ph === 'menstrual' && (cat === 'bottom' || cat === 'dress') && hexToHsl(it.color).l > 0.72) s -= 1.2;
-  } else if (ph === 'ovulatory') {
-    if (!isNeutral(it.color)) s += 0.3;
-    s += ((it.formality ?? 2) - 2) * 0.15;
+  // Comfort is asked, never assumed. Unknown stays unknown: only a light prior from the garment type.
+  const cf = ctx.comfort;
+  if (cf === 'waist' && (cat === 'bottom' || cat === 'dress')) {
+    if (it.waist === 'structured') s -= 3;
+    else if (it.waist === 'easy') s += 0.8;
+    else s += { leggings: 0.4, dress: 0.3, skirt: 0, shorts: 0, jeans: -0.9, trousers: -0.7 }[it.sub] ?? 0;
+  } else if (cf === 'soft') s += ((it.comfort ?? 2) - 2) * 0.9;
+  else if (cf === 'move') {
+    if ((it.comfort ?? 2) === 1) s -= 0.9;
+    if (it.sub === 'heels') s -= 1.5;
+    if (it.waist === 'structured') s -= 0.4;
   }
+  // What she said after really wearing it.
+  const fb = ctx.fb?.[it.id];
+  if (fb) s += Math.min(0.45, fb.yes * 0.15) - Math.min(0.9, fb.changed * 0.45) - Math.min(0.3, fb.changes * 0.1);
   // Rotation: rest what you just wore, resurface what you forgot.
   const last = it.wears?.length ? it.wears[it.wears.length - 1] : null;
   if (last && cat !== 'bag' && cat !== 'shoes' && cat !== 'outer') {
     const d = daysSince(last, ctx.date);
     if (d >= 0 && d <= 1) s -= 1.5; else if (d <= 3) s -= 0.4; else if (d > 21) s += 0.25;
-  } else if (!last) s += ph === 'follicular' ? 0.4 : 0.2;
+  } else if (!last) s += 0.2;
   if (it.fav) s += 0.15;
   return s;
 }
@@ -197,8 +203,15 @@ export function suggest(closet, ctx, n = 3, opts = {}) {
   for (let i = 0; i < n * 6 && res.length < n; i++) {
     const o = buildOutfit(closet, ctx, { ...opts, seed: `${opts.seed ?? ctx.date}:${i}`, jitter: opts.jitter ?? 0.5 + i * 0.12 });
     if (!o) break;
-    const key = [o.slots.top?.id, o.slots.bottom?.id, o.slots.dress?.id].join('|');
+    const key = [o.slots.top?.id, o.slots.bottom?.id, o.slots.dress?.id, o.slots.outer?.id].join('|');
     if (seen.has(key)) continue;
+    seen.add(key); res.push(o);
+  }
+  // A pinned dress with one layer can still differ by shoes.
+  for (let i = 0; i < n * 6 && res.length < n && res.length; i++) {
+    const o = buildOutfit(closet, ctx, { ...opts, seed: `${opts.seed ?? ctx.date}:s${i}`, jitter: 1.2 });
+    const key = o && o.items.map((x) => x.id).sort().join('|');
+    if (!o || seen.has(key) || res.some((r) => r.items.map((x) => x.id).sort().join('|') === key)) continue;
     seen.add(key); res.push(o);
   }
   return res.sort((a, b) => b.score - a.score);
@@ -222,10 +235,10 @@ function explain(out, ctx, need, h) {
   }
   const occ = OCCASIONS[ctx.occasion];
   if (occ) lines.push(cap(ctx.event ? `"${ctx.event}" is on the calendar, so ${occ.note.replace(/^.*?, so /, '')}.` : occ.note + '.'));
-  const ph = ctx.cycle?.phase;
-  if (ph === 'menstrual') lines.push('Cycle day ' + ctx.cycle.day + ': softer shapes, darker on the bottom.');
-  else if (ph === 'late luteal') lines.push('Late in your cycle, so nothing that pinches.');
-  else if (ph === 'ovulatory') lines.push('Mid-cycle energy: a good day for the bolder piece.');
+  const waistPiece = out.dress || out.bottom;
+  if (ctx.comfort === 'waist' && waistPiece) lines.push(waistPiece.waist === 'easy' ? `Nothing pressing at the waist: you marked the ${nameOf(waistPiece)} as easy.` : `The ${nameOf(waistPiece)} is the gentlest waist option here, though you have not rated it yet.`);
+  else if (ctx.comfort === 'soft') lines.push('Everything here is from the softer end of your closet.');
+  else if (ctx.comfort === 'move') lines.push('Nothing stiff or fussy, so you can move.');
   const forgot = main.find((i) => !i.wears?.length);
   if (forgot) lines.push(`You have not logged the ${nameOf(forgot)} yet. Today is its turn.`);
   return lines;
@@ -233,6 +246,34 @@ function explain(out, ctx, need, h) {
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 export const nameOf = (it) => (it.name || `${colorFamily(it.color)} ${TYPES[it.sub]?.label || ''}`).toLowerCase();
+
+// Other pieces that could fill one slot while everything else stays put, best first.
+export function alternatives(closet, ctx, slots, slot, n = 8) {
+  const locked = { ...slots }; delete locked[slot];
+  return closet.filter((i) => catOf(i) === slot && i.id !== slots[slot]?.id && !i.archived && !i.pending)
+    .map((i) => ({ i, o: buildOutfit(closet, ctx, { locked: { ...locked, [slot]: i }, strict: true, jitter: 0 }) }))
+    .filter((x) => x.o).sort((a, b) => b.o.score - a.o.score).slice(0, n).map((x) => x.i);
+}
+
+const DAYNAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const SHORT = { sneakers: 'sneakers', boots: 'boots', flats: 'flats', heels: 'heels', sandals: 'sandals' };
+// A short, honest title for a look, e.g. "Sunday in navy" or "Navy & boots".
+export function lookName(o, ctx, idx = 0) {
+  const hero = o.slots.dress || o.slots.top;
+  const f = cap(colorFamily(hero.color));
+  const day = DAYNAMES[new Date(ctx.date + 'T12:00').getDay()];
+  if (idx === 0) return `${day} in ${f.toLowerCase()}`;
+  if (idx === 1 && o.slots.outer) return `${f} under the ${TYPES[o.slots.outer.sub].label.toLowerCase()}`;
+  return o.slots.shoes ? `${f} & ${SHORT[o.slots.shoes.sub] || 'shoes'}` : `${f}, take ${idx + 1}`;
+}
+// Familiar, forgotten or new: based only on wears that were actually logged.
+export function lookRole(o) {
+  const main = [o.slots.dress, o.slots.top, o.slots.bottom, o.slots.outer].filter(Boolean);
+  const worn = main.filter((i) => i.wears?.length).length;
+  if (worn === main.length) return 'Familiar';
+  if (worn === 0) return 'Not tried yet';
+  return 'Brings back a forgotten piece';
+}
 
 // What goes with one specific piece: outfits built around it.
 export function pairingsFor(item, closet, ctx, n = 3) {

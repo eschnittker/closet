@@ -1,16 +1,20 @@
 // One shared app state. Screens read it, change it, then call render().
-import { allItems, settings, allLogs } from './store.js';
+import { allItems, settings, allLogs, saveSettings, putLog, putItem } from './store.js';
 import { getWeather, getCalendar, eventsOn, occasionFrom, cyclePhase, iso, addDays } from './context.js';
 
 export const S = {
   items: [], logs: {}, settings: settings(), weather: null, calendar: null,
-  tab: 'today', dayOffset: new Date().getHours() >= 19 ? 1 : 0, // after 7pm you are planning tomorrow
-  shuffle: 0, swaps: {}, filter: 'all', bedside: false,
+  tab: 'tomorrow', dayOffset: new Date().getHours() >= 15 ? 1 : 0, // from mid-afternoon you are planning tomorrow
+  look: { key: '', idx: 0, picked: {} }, shuffle: 0,
+  pin: null,          // a piece every suggested look must include ("Style this piece")
+  subject: null,      // the piece the Looks tab is about
+  filter: 'all', bedside: false,
 };
 
 let renderFn = () => {};
 export const onRender = (fn) => { renderFn = fn; };
 export const render = () => renderFn();
+export const go = (tab) => { S.tab = tab; S.bedside = false; render(); window.scrollTo(0, 0); };
 
 export async function reload() {
   S.items = await allItems();
@@ -23,21 +27,75 @@ export async function refreshContext() {
   S.weather = w; S.calendar = c;
 }
 
-// Pieces the stylist may use: confirmed, not archived.
-// With photosOnly (the default) a piece is not styled until it has a real photo. The sample closet is exempt.
-export const live = () => S.items.filter((i) => !i.pending && !i.archived && (i.img || i.sample || !S.settings.photosOnly));
+// Pieces the stylist may use: confirmed, not put away, and (by default) photographed. The sample closet is exempt.
+export const live = () => S.items.filter((i) => !i.pending && !i.archived && !i.hamper && (i.img || i.sample || !S.settings.photosOnly));
+export const byId = (id) => S.items.find((i) => i.id === id);
+export const resolve = (slotIds) => Object.fromEntries(Object.entries(slotIds || {}).map(([k, id]) => [k, byId(id)]).filter(([, v]) => v));
+export const idsOf = (slots) => Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, v.id]));
+
+// What she told us after wearing things: { itemId: { yes, changes, changed } }. Rebuilt from the journal each time.
+export function feedback() {
+  const fb = {};
+  for (const l of Object.values(S.logs)) {
+    if (!l.verdict || !l.worn) continue;
+    for (const id of Object.values(l.worn)) (fb[id] ||= { yes: 0, changes: 0, changed: 0 })[l.verdict]++;
+  }
+  return fb;
+}
 
 // Everything the stylist needs to know about the chosen day.
-export function dayContext() {
-  const day = addDays(new Date(), S.dayOffset), date = iso(day);
+export function dayContext(offset = S.dayOffset) {
+  const day = addDays(new Date(), offset), date = iso(day);
   const wx = S.weather?.[date] || null;
   const events = Array.isArray(S.calendar) ? eventsOn(S.calendar, day) : [];
   const auto = occasionFrom(events, day);
-  const override = S.settings.occasionOverride?.[date];
+  const pref = S.settings.dayPrefs?.[date] || {};
   return {
     day, date, wx, events,
-    occasion: override || auto.occasion, auto: auto.occasion, event: override ? null : auto.event,
+    occasion: pref.occasion || auto.occasion, auto: auto.occasion, event: pref.occasion ? null : auto.event,
+    comfort: pref.comfort || null,
     feels: wx?.feels ?? null, rainChance: wx?.rain ?? 0,
-    cycle: cyclePhase(S.settings.cycle, date),
+    cycle: cyclePhase(S.settings.cycle, date), fb: feedback(),
   };
+}
+
+export function setDayPref(date, patch) {
+  const today = iso(new Date());
+  const prefs = Object.fromEntries(Object.entries(S.settings.dayPrefs || {}).filter(([d]) => d >= today));
+  prefs[date] = { ...prefs[date], ...patch };
+  S.settings = saveSettings({ dayPrefs: prefs });
+}
+
+// ---- The journal: planning and wearing are two different events ------------
+const entry = (date) => S.logs[date] || { date, plan: null, worn: null, verdict: null, reasons: [] };
+
+export async function savePlan(date, outfit, name) {
+  await putLog({ ...entry(date), plan: { slots: idsOf(outfit.slots), name, at: Date.now() } });
+  await reload();
+}
+export async function clearPlan(date) {
+  await putLog({ ...entry(date), plan: null });
+  await reload();
+}
+// Only this counts as a wear.
+export async function confirmWear(date, slotIds) {
+  const prev = entry(date);
+  for (const id of Object.values(prev.worn || {})) { const it = byId(id); if (it) { it.wears = (it.wears || []).filter((d) => d !== date); await putItem(it); } }
+  for (const id of Object.values(slotIds || {})) { const it = byId(id); if (it) { it.wears = [...(it.wears || []).filter((d) => d !== date), date].sort(); await putItem(it); } }
+  await putLog({ ...prev, worn: slotIds && Object.keys(slotIds).length ? slotIds : null, ...(slotIds ? {} : { verdict: null, reasons: [] }) });
+  await reload();
+}
+export async function setVerdict(date, verdict, reasons) {
+  const e = entry(date);
+  if (verdict && !e.worn && e.plan) await confirmWear(date, e.plan.slots);
+  await putLog({ ...entry(date), verdict, reasons: reasons ?? (verdict ? entry(date).reasons : []) });
+  await reload();
+}
+// The most recent day (today or the last three) that has an outfit and deserves a verdict.
+export function verdictDay() {
+  for (let o = 0; o >= -3; o--) {
+    const date = iso(addDays(new Date(), o)), l = S.logs[date];
+    if (l && (l.worn || (l.plan && o < 0) || (l.plan && new Date().getHours() >= 15))) return l;
+  }
+  return null;
 }
