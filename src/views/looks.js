@@ -17,7 +17,7 @@ function forgotten(closet) {
 // What makes this look different from the piece on its own, in plain words.
 function describe(o, subject) {
   const parts = [o.slots.outer, o.slots.top, o.slots.bottom, o.slots.dress].filter((i) => i && i.id !== subject.id).slice(0, 1).map((i) => `the ${display(i).toLowerCase()}`);
-  if (o.slots.shoes) parts.push(TYPES[o.slots.shoes.sub].label.split(' /')[0].toLowerCase());
+  if (o.slots.shoes) parts.push(o.slots.shoes.name?.trim().split(/\s+/).pop().toLowerCase() || TYPES[o.slots.shoes.sub].label.split(' /')[0].toLowerCase());
   return parts.length ? 'With ' + parts.join(' and ') : 'On its own';
 }
 
@@ -33,20 +33,20 @@ export function looksView() {
   }
   const ctx = dayContext(1);
   const looks = suggest(closet, ctx, 3, { locked: { [catOf(subject)]: subject }, seed: 'looks:' + subject.id + ':' + ctx.date });
-  const never = !subject.wears?.length;
-  const ways = ['', 'one way', 'two ways', 'three ways'][looks.length];
+    const ways = ['', 'one way', 'two ways', 'three ways'][looks.length];
   return h('section', {}, head,
     h('div', {}, h('h1', { class: 'title' }, 'Still thinking about her?'),
-      h('p', { class: 'sub' }, looks.length ? `Your ${display(subject).toLowerCase()}, ${ways} to wear it tomorrow.` : `Your ${display(subject).toLowerCase()} has nothing to go with it yet.`),
-      h('p', { class: 'fine' }, never ? 'No wears logged yet.' : `Last worn ${days(subject, iso(new Date()))} days ago.`)),
-    h('div', { class: 'picker', 'aria-label': 'Choose another piece' }, ...[subject, ...pool.filter((i) => i.id !== subject.id)].slice(0, 12).map((it) => h('button', { class: it.id === subject.id ? 'on' : '', 'aria-label': display(it), onclick: () => { S.subject = it.id; render(); } }, h('span', { class: 'tile' }, visual(it))))),
+      h('p', { class: 'sub' }, looks.length ? `One ${display(subject).toLowerCase()}, ${ways} to wear it.` : `Your ${display(subject).toLowerCase()} has nothing to go with it yet.`),
+      ),
     looks.length ? h('div', {}, ...looks.map((o, i) => h('button', {
       class: 'lookrow',
       // Open the look on Tomorrow with this piece pinned, ready to "Add to tomorrow".
       onclick: () => { S.pin = subject.id; S.dayOffset = 1; S.look = { key: '', idx: 0, picked: {} }; S.wantIdx = i; go('tomorrow'); },
     }, board(o, { mini: true }),
-      h('div', {}, h('p', { class: 'eyebrow' }, `Look ${i + 1} · ${lookRole(o)}`), h('h3', {}, lookName(o, ctx, i)), h('p', { class: 'sub' }, describe(o, subject)),
+      h('div', {}, h('p', { class: 'eyebrow' }, `Look ${i + 1}`), h('h3', {}, lookName(o, ctx, i)), h('p', { class: 'sub' }, describe(o, subject)),
         h('span', { class: 'link' }, 'See the look', icon('next'))))))
       : h('p', { class: 'sub' }, 'Photograph a piece or two that could go with it and the looks will appear here.'),
-    looks.length === 1 ? h('p', { class: 'fine' }, 'Only one workable look with what is available, so that is the one shown.') : null);
+    looks.length === 1 ? h('p', { class: 'fine' }, 'Only one workable look with what is available, so that is the one shown.') : null,
+    h('hr', { class: 'rule' }), h('p', { class: 'label' }, 'Or bring back another piece'),
+    h('div', { class: 'picker', 'aria-label': 'Choose another piece' }, ...[subject, ...pool.filter((i) => i.id !== subject.id)].slice(0, 12).map((it) => h('button', { class: it.id === subject.id ? 'on' : '', 'aria-label': display(it), onclick: () => { S.subject = it.id; render(); } }, h('span', { class: 'tile' }, visual(it))))));
 }

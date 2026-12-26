@@ -6,6 +6,7 @@ import { closetView } from './views/closet.js';
 import { looksView } from './views/looks.js';
 import { journalView } from './views/journal.js';
 import { settingsView } from './views/settings.js';
+import { upgradeSample } from './sample.js';
 
 const TABS = [['tomorrow', null, 'home'], ['closet', 'Closet', 'hanger'], ['looks', 'Looks', 'looks'], ['journal', 'Journal', 'journal']];
 const VIEWS = { tomorrow: todayView, closet: closetView, looks: looksView, journal: journalView, settings: settingsView };
@@ -24,6 +25,7 @@ onRender(() => {
 
 (async () => {
   await reload();
+  if (await upgradeSample()) await reload();
   render();
   await refreshContext();
   render();

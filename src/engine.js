@@ -220,8 +220,12 @@ export function suggest(closet, ctx, n = 3, opts = {}) {
 function explain(out, ctx, need, h) {
   const lines = [];
   const main = [out.dress, out.top, out.bottom, out.outer].filter(Boolean);
-  const fams = [...new Set(main.map((i) => colorFamily(i.color)))];
-  if (h.loud.length === 1 && fams.length > 1) lines.push(`${cap(h.loud[0])} is the one statement; ${fams.filter((f) => f !== h.loud[0]).join(' and ')} keeps it grounded.`);
+  // Talk about the clothes, not the shoes and bag; and call a print by its name.
+  const fam = (i) => i.print || colorFamily(i.color);
+  const fams = [...new Set(main.map(fam))];
+  const loud = [...new Set(main.filter((i) => i.print || !isNeutral(i.color)).map(fam))];
+  h = { ...h, loud };
+  if (h.loud.length === 1 && fams.length > 1) lines.push(`${cap(h.loud[0])} is the one statement; ${fams.filter((f) => f !== h.loud[0]).join(' and ')} keep${fams.length > 2 ? '' : 's'} it grounded.`);
   else if (fams.length === 1) lines.push(`Head-to-toe ${fams[0]} reads deliberate and long.`);
   else if (h.loud.length === 0) lines.push(`${cap(fams.slice(0, 3).join(', ').replace(/, ([^,]*)$/, ' and $1'))}: quiet neutrals that always agree.`);
   else lines.push(`${cap(h.loud.join(' with '))} is a confident pairing.`);
@@ -260,11 +264,12 @@ const SHORT = { sneakers: 'sneakers', boots: 'boots', flats: 'flats', heels: 'he
 // A short, honest title for a look, e.g. "Sunday in navy" or "Navy & boots".
 export function lookName(o, ctx, idx = 0) {
   const hero = o.slots.dress || o.slots.top;
-  const f = cap(colorFamily(hero.color));
+  const f = cap(hero.print || colorFamily(hero.color));
   const day = DAYNAMES[new Date(ctx.date + 'T12:00').getDay()];
   if (idx === 0) return `${day} in ${f.toLowerCase()}`;
   if (idx === 1 && o.slots.outer) return `${f} under the ${TYPES[o.slots.outer.sub].label.toLowerCase()}`;
-  return o.slots.shoes ? `${f} & ${SHORT[o.slots.shoes.sub] || 'shoes'}` : `${f}, take ${idx + 1}`;
+  const shoe = o.slots.shoes && (o.slots.shoes.name?.trim().split(/\s+/).pop().toLowerCase() || SHORT[o.slots.shoes.sub] || 'shoes');
+  return shoe ? `${f} & ${shoe}` : `${f}, take ${idx + 1}`;
 }
 // Familiar, forgotten or new: based only on wears that were actually logged.
 export function lookRole(o) {

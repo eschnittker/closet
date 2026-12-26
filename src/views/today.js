@@ -111,9 +111,10 @@ export function todayView() {
       h('button', { class: 'wxchip', onclick: () => go('settings'), 'aria-label': 'Weather and location' },
         wx ? [wd.icon, ' ', S.settings.loc?.name?.split(',')[0], ' ', h('b', {}, toUnit(wx.feels, u) + '°')] : (S.settings.loc?.name?.split(',')[0] || 'Set location')),
     ));
-  const dayTabs = h('div', { class: 'tabs' }, ...[[0, 'Today'], [1, 'Tomorrow']].map(([o, l]) => h('button', { class: S.dayOffset === o ? 'on' : '', onclick: () => { S.dayOffset = o; render(); } }, l)),
-    h('button', { class: 'icon-btn', style: { marginLeft: 'auto', borderBottom: 0 }, 'aria-label': 'Bedside mode', onclick: () => setBedside(!S.bedside) }, icon('moon')));
-
+  // Quiet controls under the main action: which day, and bedside mode.
+  const dayTabs = h('div', { class: 'row between daybar' },
+    h('button', { class: 'link quiet', onclick: () => { S.dayOffset = isTomorrow ? 0 : 1; render(); } }, isTomorrow ? 'Dress me for today instead' : 'Plan tomorrow instead'),
+    h('button', { class: 'icon-btn', 'aria-label': 'Bedside mode', onclick: () => setBedside(!S.bedside) }, icon('moon')));
   // A saved plan or a confirmed wear replaces the suggestions.
   const fixedSlots = log?.worn || log?.plan?.slots;
   let outfit, looks = [], idx = 0, fixed = false;
@@ -126,7 +127,7 @@ export function todayView() {
   }
 
   if (!outfit) {
-    return h('section', {}, head, dayTabs, h('div', { class: 'stack', style: { padding: '30px 0' } },
+    return h('section', {}, head, h('div', { class: 'stack', style: { padding: '30px 0' } },
       h('h2', { class: 'title sm' }, 'Not enough to build a look yet.'),
       h('p', { class: 'sub' }, ctx.occasion === 'active' ? 'Mark a few pieces as activewear so there is something to move in.' : ctx.comfort === 'waist' ? 'Nothing easy on the waist is available. Rate a waistband or two in your closet, or change what matters.' : 'A look needs at least a top and a bottom, or a dress.'),
       h('button', { class: 'btn', onclick: () => feelSheet(ctx) }, 'Change the plan'), h('button', { class: 'btn primary', onclick: () => startAdd() }, 'Add pieces')));
@@ -153,10 +154,10 @@ export function todayView() {
   const pinned = S.pin && !fixed && closet.find((i) => i.id === S.pin);
   const side = h('div', { class: 'side' },
     pinned && h('div', { class: 'pinned' }, h('span', {}, 'Styling your ', h('b', {}, display(pinned))), h('button', { class: 'link', onclick: () => { S.pin = null; render(); } }, 'Clear')),
-    h('div', {}, !fixed && h('p', { class: 'eyebrow' }, lookRole(outfit)), h('h1', { class: 'title' }, name),
-      h('div', { class: 'meta' }, h('span', {}, [OCCASIONS[ctx.occasion].label, ctx.comfort && COMFORT[ctx.comfort]].filter(Boolean).join(' · ')),
+    h('div', {}, h('h1', { class: 'title' }, name),
+      h('div', { class: 'meta' }, h('span', {}, [isTomorrow ? null : 'Today', ctx.event || OCCASIONS[ctx.occasion].label, ctx.comfort && COMFORT[ctx.comfort]].filter(Boolean).join(' · ')),
         !fixed && h('button', { class: 'link', onclick: () => feelSheet(ctx) }, 'Edit'))),
-    outfit.why?.length ? h('div', { class: 'why' }, h('p', { class: 'label' }, 'Why it works'), ...outfit.why.slice(0, 2).map((w) => h('p', {}, w))) : null,
+    outfit.why?.length ? h('div', { class: 'why' }, h('p', { class: 'label' }, 'Why it works'), h('p', {}, outfit.why.slice(0, 2).join(' '))) : null,
     log?.worn
       ? [h('div', { class: 'saved' }, h('span', { class: 'tick' }, icon('check')), 'Wearing this today'),
         h('div', { class: 'row between' }, h('button', { class: 'link', onclick: () => go('journal') }, 'How did it go?', icon('next')),
@@ -169,7 +170,8 @@ export function todayView() {
         : isTomorrow
           ? h('button', { class: 'btn primary', onclick: async () => { await savePlan(ctx.date, outfit, name); S.pin = null; render(); receipt(ctx, outfit); } }, icon('cal'), 'Add to tomorrow')
           : [h('button', { class: 'btn primary', onclick: async () => { await confirmWear(ctx.date, idsOf(outfit.slots)); render(); toast('Logged as worn. Tell me tonight how it went.'); } }, icon('check'), 'I am wearing this'),
-            h('p', { class: 'fine' }, 'Tap any piece to switch just that one.')]);
+          ]);
 
-  return h('section', {}, head, dayTabs, h('div', { class: 'spread' }, h('div', { class: 'stack' }, stage, pager), side));
+  side.append(dayTabs);
+  return h('section', { class: 'tmr' }, head, h('div', { class: 'spread' }, h('div', { class: 'stack' }, stage, pager), side));
 }

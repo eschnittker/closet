@@ -1,24 +1,37 @@
-// A small sample closet so the app is alive before you photograph anything. One tap removes it.
+// A sample closet so the app is alive before you photograph anything: the twelve pieces from the design guide,
+// as real photo cut-outs. One tap removes them.
 import { newItem, putItem, allItems, delItem } from './store.js';
 
+const img = (n) => new URL(`./sample-img/${n}.webp`, import.meta.url).href;
+// [type, name, brand or material, colour, photo, extra]
 const S = [
-  ['tee', 'White tee', '#f5f2ea'], ['tee', 'Black tee', '#171717'], ['tee', 'Breton stripe tee', '#2a3550'],
-  ['shirt', 'White poplin shirt', '#fbfaf5'], ['shirt', 'Blue oxford shirt', '#a9c0dc'], ['tank', 'Silk cami', '#e7d9c6', { formality: 2 }],
-  ['sweater', 'Oatmeal knit', '#cdbba0'], ['sweater', 'Rust mohair knit', '#b4532f'], ['sweater', 'Forest crewneck', '#2f5a3f'],
-  ['jeans', 'Straight blue jeans', '#52749c'], ['jeans', 'Black jeans', '#1c1c1f'], ['trousers', 'Black tailored trousers', '#18181b', { formality: 3 }],
-  ['trousers', 'Camel wide-leg trousers', '#b48a5c'], ['skirt', 'Olive midi skirt', '#5f6843'], ['leggings', 'Black leggings', '#121214', { active: true }],
-  ['tank', 'Sports tank', '#4a6076', { active: true, name: 'Slate sports tank' }], ['shorts', 'Linen shorts', '#d9cdb6'],
-  ['dress', 'Black slip dress', '#141414', { formality: 3 }], ['dress', 'Terracotta wrap dress', '#b85c3e'],
-  ['blazer', 'Navy blazer', '#232a3d'], ['jacket', 'Denim jacket', '#6f8bad'], ['coat', 'Camel wool coat', '#b38b5d'], ['cardigan', 'Grey cardigan', '#9b9a96'],
-  ['sneakers', 'White sneakers', '#f2efe8'], ['sneakers', 'Running shoes', '#3a3f48', { active: true }], ['boots', 'Black ankle boots', '#1b1817'],
-  ['flats', 'Tan loafers', '#8a5a36'], ['heels', 'Black heels', '#151515'], ['sandals', 'Tan sandals', '#b98a5a'],
-  ['tote', 'Brown leather tote', '#4a3327'], ['crossbody', 'Black crossbody', '#191919'],
-  ['scarf', 'Red wool scarf', '#9d3528'], ['belt', 'Brown belt', '#3a2a1e'], ['jewelry', 'Gold pendant', '#c9a24e'],
+  ['dress', 'Gingham dress', 'Christy Dawn', '#59627a', 'dress', { print: 'gingham', fiber: '100% cotton', price: 228, note: 'Lovely, but what goes over it?', waist: 'easy', fav: true }],
+  ['cardigan', 'Cropped cardigan', 'Oatmeal wool', '#d9c8a9', 'cardigan', { fiber: '100% wool', comfort: 3 }],
+  ['flats', 'Penny loafers', 'Chestnut leather', '#5b2a22', 'loafers', {}],
+  ['crossbody', 'Oxblood satchel', 'Italian leather', '#5c1f24', 'satchel', {}],
+  ['jacket', 'Field jacket', 'Olive quilt', '#5b6138', 'jacket', {}],
+  ['jewelry', 'Gold hoops', 'Gold plate', '#c9a24e', 'hoops', { formality: 2 }],
+  ['shirt', 'Eyelet blouse', 'Cream cotton', '#eadfc8', 'blouse', { fiber: '100% cotton' }],
+  ['jeans', 'Wide-leg jeans', 'Dark denim', '#2a3550', 'jeans', { waist: 'structured' }],
+  ['boots', 'Ankle boots', 'Cognac leather', '#7a4526', 'boots', {}],
+  ['skirt', 'Pleated skirt', 'Olive wool', '#5f6638', 'skirt', { waist: 'easy', warmth: 2 }],
+  ['sweater', 'Merlot jumper', 'Soft knit', '#6a1f2c', 'jumper', { fiber: '90% polyester, 10% wool' }],
+  ['scarf', 'Floral scarf', 'Printed silk', '#b5552f', 'scarf', { warmth: 2 }],
 ];
 
 export async function loadSample() {
-  for (const [sub, name, color, extra] of S) await putItem(newItem(sub, { name, color, sample: true, ...extra }));
+  for (const [sub, name, source, color, file, extra] of S) {
+    const blob = await (await fetch(img(file))).blob();
+    await putItem(newItem(sub, { name, source, color, img: blob, cut: true, sample: true, ...extra }));
+  }
 }
 export async function clearSample() {
   for (const i of await allItems()) if (i.sample) await delItem(i.id);
+}
+// Earlier versions shipped a drawn sample closet. Swap it for the photo one, keeping anything real untouched.
+export async function upgradeSample() {
+  const old = (await allItems()).filter((i) => i.sample && !i.img);
+  if (!old.length) return false;
+  await clearSample(); await loadSample();
+  return true;
 }
