@@ -1,7 +1,7 @@
 // Tomorrow (or Today in the morning): the outfit first, then just enough context to decide.
 import { h, board, toast, sheet, visual, wordmark, icon, radios } from '../ui.js';
 import { S, render, go, live, dayContext, reload, setDayPref, savePlan, clearPlan, confirmWear, resolve, idsOf } from '../state.js';
-import { suggest, buildOutfit, alternatives, lookName, lookRole, OCCASIONS, nameOf, TYPES } from '../engine.js';
+import { suggest, buildOutfit, alternatives, lookName, lessonAbout, OCCASIONS, nameOf } from '../engine.js';
 import { describeCode, toUnit } from '../context.js';
 import { saveSettings } from '../store.js';
 import { loadSample } from '../sample.js';
@@ -33,7 +33,7 @@ function looksFor(ctx) {
     const sw = S.look.picked[i];
     if (!sw) return;
     const again = buildOutfit(closet, ctx, { locked: { ...o.slots, ...sw }, strict: true, seed: key });
-    if (again) { again.switched = Object.keys(sw); list[i] = again; }
+    if (again) { again.switched = Object.keys(sw); again.lesson = again.lessons.find((l) => l.key === o.lesson?.key) || again.lessons[0]; list[i] = again; }
   });
   return list;
 }
@@ -120,7 +120,7 @@ export function todayView() {
   let outfit, looks = [], idx = 0, fixed = false;
   if (fixedSlots && Object.keys(resolve(fixedSlots)).length >= 2) {
     const slots = resolve(fixedSlots);
-    outfit = buildOutfit(S.items, ctx, { locked: slots, strict: true, seed: ctx.date }) || { slots, items: Object.values(slots), why: [] };
+    outfit = buildOutfit(S.items, ctx, { locked: slots, strict: true, seed: ctx.date }) || { slots, items: Object.values(slots), context: [] };
     fixed = true;
   } else {
     looks = looksFor(ctx); idx = Math.min(S.look.idx, Math.max(0, looks.length - 1)); outfit = looks[idx];
@@ -133,7 +133,7 @@ export function todayView() {
       h('button', { class: 'btn', onclick: () => feelSheet(ctx) }, 'Change the plan'), h('button', { class: 'btn primary', onclick: () => startAdd() }, 'Add pieces')));
   }
 
-  const name = fixed ? (log.plan?.name || lookName(outfit, ctx, 0)) : outfit.switched?.includes('shoes') && outfit.slots.shoes ? lookName(outfit, ctx, 2) : lookName(outfit, ctx, idx);
+  const name = fixed ? (log.plan?.name || lookName(outfit, ctx, 0)) : lookName(outfit, ctx, idx, { shoes: outfit.switched?.includes('shoes') });
   const stage = h('div', { class: 'stage' }, board(outfit, { onpiece: fixed ? null : (slot) => switchSheet(ctx, outfit, idx, slot) }));
 
   if (S.bedside) {
@@ -151,13 +151,15 @@ export function todayView() {
     outfit.slots.shoes ? h('button', { class: 'link', onclick: () => switchSheet(ctx, outfit, idx, 'shoes') }, icon('swap'), 'Swap shoes')
       : h('button', { class: 'link', onclick: () => { S.shuffle++; render(); } }, icon('swap'), 'New ideas'));
 
+  const lesson = outfit.lessons ? lessonAbout(outfit, outfit.switched || []) : null;
   const pinned = S.pin && !fixed && closet.find((i) => i.id === S.pin);
   const side = h('div', { class: 'side' },
     pinned && h('div', { class: 'pinned' }, h('span', {}, 'Styling your ', h('b', {}, display(pinned))), h('button', { class: 'link', onclick: () => { S.pin = null; render(); } }, 'Clear')),
     h('div', {}, h('h1', { class: 'title' }, name),
       h('div', { class: 'meta' }, h('span', {}, [isTomorrow ? null : 'Today', ctx.event || OCCASIONS[ctx.occasion].label, ctx.comfort && COMFORT[ctx.comfort]].filter(Boolean).join(' · ')),
-        !fixed && h('button', { class: 'link', onclick: () => feelSheet(ctx) }, 'Edit'))),
-    outfit.why?.length ? h('div', { class: 'why' }, h('p', { class: 'label' }, 'Why it works'), h('p', {}, outfit.why.slice(0, 2).join(' '))) : null,
+        !fixed && h('button', { class: 'link edit-plan', onclick: () => feelSheet(ctx) }, 'Edit plan'))),
+    // The note is recomputed from the final outfit: after a switch it is about the piece that changed.
+    lesson ? h('div', { class: 'why' }, h('p', { class: 'label' }, 'Try this'), h('p', {}, lesson.text), outfit.context?.length ? h('p', { class: 'ctx' }, outfit.context.join(' ')) : null) : null,
     log?.worn
       ? [h('div', { class: 'saved' }, h('span', { class: 'tick' }, icon('check')), 'Wearing this today'),
         h('div', { class: 'row between' }, h('button', { class: 'link', onclick: () => go('journal') }, 'How did it go?', icon('next')),
@@ -172,6 +174,8 @@ export function todayView() {
           : [h('button', { class: 'btn primary', onclick: async () => { await confirmWear(ctx.date, idsOf(outfit.slots)); render(); toast('Logged as worn. Tell me tonight how it went.'); } }, icon('check'), 'I am wearing this'),
           ]);
 
+  // The main action stays in view above the tabs however long the note is; everything else scrolls.
+  const cta = side.querySelector(':scope > .btn.primary'); if (cta) { const bar = h('div', { class: 'cta' }); cta.replaceWith(bar); bar.append(cta); }
   side.append(dayTabs);
   return h('section', { class: 'tmr' }, head, h('div', { class: 'spread' }, h('div', { class: 'stack' }, stage, pager), side));
 }

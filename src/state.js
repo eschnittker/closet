@@ -28,7 +28,7 @@ export async function refreshContext() {
 }
 
 // Pieces the stylist may use: confirmed, not put away, and (by default) photographed. The sample closet is exempt.
-export const live = () => S.items.filter((i) => !i.pending && !i.archived && !i.hamper && (i.img || i.sample || !S.settings.photosOnly));
+export const live = () => S.items.filter((i) => !i.pending && !i.archived && !i.hamper && !(i.sample && S.settings.hideSample) && (i.img || i.sample || !S.settings.photosOnly));
 export const byId = (id) => S.items.find((i) => i.id === id);
 export const resolve = (slotIds) => Object.fromEntries(Object.entries(slotIds || {}).map(([k, id]) => [k, byId(id)]).filter(([, v]) => v));
 export const idsOf = (slots) => Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, v.id]));

@@ -34,9 +34,9 @@ export const icon = (name, cls = 'ic') => h('span', { class: cls, html: ICON[nam
 export const wordmark = () => h('span', { class: 'wordmark' }, icon('bow', 'bow'), 'Already Yours');
 
 // A piece of clothing: its photo if it has one, a drawn stand-in if not.
-export function visual(it) {
+export function visual(it, { decorative } = {}) {
   const url = photoUrl(it);
-  if (url) return h('img', { class: 'piece-img' + (it.cut === false ? ' raw' : ''), src: url, alt: it.name || it.sub, draggable: false });
+  if (url) return h('img', { class: 'piece-img' + (it.cut === false ? ' raw' : ''), src: url, alt: decorative ? '' : it.name || it.sub, draggable: false });
   return h('span', { class: 'piece-svg', html: garmentSvg(it.sub, it.color) });
 }
 
@@ -89,9 +89,11 @@ const LAYOUTS = {
 
 export function board(outfit, { onpiece, mini } = {}) {
   const s = outfit.slots;
-  const layout = LAYOUTS[(s.dress ? 'dress' : 'sep') + (s.outer ? 'Outer' : '')];
+  // A jumper worn over a dress sits where the layer would.
+  const over = s.dress && s.top && !s.outer;
+  const layout = over ? { ...LAYOUTS.dressOuter, top: LAYOUTS.dressOuter.outer } : LAYOUTS[(s.dress ? 'dress' : 'sep') + (s.outer ? 'Outer' : '')];
   const el = h('div', { class: 'board' + (mini ? ' mini' : '') });
-  Object.keys(layout).filter((k) => s[k]).forEach((slot, i) => {
+  ['dress', 'bottom', 'top', 'outer', 'accessory', 'bag', 'shoes'].filter((k) => s[k] && layout[k]).forEach((slot, i) => {
     const [x, y, w, ht] = layout[slot];
     el.append(h(onpiece ? 'button' : 'div', {
       class: 'piece', type: onpiece ? 'button' : null, 'data-slot': slot,

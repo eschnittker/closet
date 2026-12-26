@@ -33,20 +33,20 @@ export function looksView() {
   }
   const ctx = dayContext(1);
   const looks = suggest(closet, ctx, 3, { locked: { [catOf(subject)]: subject }, seed: 'looks:' + subject.id + ':' + ctx.date });
-    const ways = ['', 'one way', 'two ways', 'three ways'][looks.length];
+    const ways = ['', 'One way', 'Two ways', 'Three ways'][looks.length];
   return h('section', {}, head,
     h('div', {}, h('h1', { class: 'title' }, 'Still thinking about her?'),
-      h('p', { class: 'sub' }, looks.length ? `One ${display(subject).toLowerCase()}, ${ways} to wear it.` : `Your ${display(subject).toLowerCase()} has nothing to go with it yet.`),
+      h('p', { class: 'sub' }, looks.length ? `${ways} to wear your ${display(subject).toLowerCase()}.` : `Your ${display(subject).toLowerCase()} has nothing to go with it yet.`),
       ),
     looks.length ? h('div', {}, ...looks.map((o, i) => h('button', {
       class: 'lookrow',
       // Open the look on Tomorrow with this piece pinned, ready to "Add to tomorrow".
       onclick: () => { S.pin = subject.id; S.dayOffset = 1; S.look = { key: '', idx: 0, picked: {} }; S.wantIdx = i; go('tomorrow'); },
     }, board(o, { mini: true }),
-      h('div', {}, h('p', { class: 'eyebrow' }, `Look ${i + 1}`), h('h3', {}, lookName(o, ctx, i)), h('p', { class: 'sub' }, describe(o, subject)),
+      h('div', {}, h('p', { class: 'eyebrow' }, `Look ${i + 1}`), h('h3', {}, lookName(o, ctx, i)), h('p', { class: 'sub' }, o.lesson.title), h('p', { class: 'fine' }, describe(o, subject) + (o.indoor ? ' · for indoors' : '')),
         h('span', { class: 'link' }, 'See the look', icon('next'))))))
       : h('p', { class: 'sub' }, 'Photograph a piece or two that could go with it and the looks will appear here.'),
-    looks.length === 1 ? h('p', { class: 'fine' }, 'Only one workable look with what is available, so that is the one shown.') : null,
+    looks.length && looks.length < 3 ? h('p', { class: 'fine' }, `That is every distinct look this closet supports for it right now. A different bag or earrings is a finishing touch, not another look.`) : null,
     h('hr', { class: 'rule' }), h('p', { class: 'label' }, 'Or bring back another piece'),
     h('div', { class: 'picker', 'aria-label': 'Choose another piece' }, ...[subject, ...pool.filter((i) => i.id !== subject.id)].slice(0, 12).map((it) => h('button', { class: it.id === subject.id ? 'on' : '', 'aria-label': display(it), onclick: () => { S.subject = it.id; render(); } }, h('span', { class: 'tile' }, visual(it))))));
 }

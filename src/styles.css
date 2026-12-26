@@ -208,3 +208,10 @@ body.bedside .nav { display: none; }
 .toast { position: fixed; left: 50%; bottom: calc(var(--tab) + 22px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; background: var(--ink); color: var(--canvas); padding: 12px 18px; border-radius: 9px; font-size: 14px; animation: up .3s var(--ease) both; transition: opacity .4s; max-width: 90vw; text-align: center; }
 .toast.out { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* The main action is always reachable: it sticks just above the tabs while the note scrolls behind it. */
+.cta { position: sticky; bottom: calc(var(--tab) + env(safe-area-inset-bottom)); z-index: 5; background: var(--canvas); padding: 8px 0; margin: -8px 0; box-shadow: 0 -10px 12px -6px var(--canvas); }
+.edit-plan { min-width: 44px; padding: 0 2px 0 12px; white-space: nowrap; flex: none; }
+.why .ctx { margin-top: 6px; color: var(--walnut); }
+.tmr .stage { max-width: min(440px, 40dvh * 354 / 338); }
+.eg { font: 700 11px/1 var(--body); color: var(--olive); }

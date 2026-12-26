@@ -34,7 +34,7 @@ export function newItem(sub, patch = {}) {
   return { id: uid(), sub, cat: t.cat, name: '', color: '#888888', warmth: t.w ?? 2, formality: t.f ?? 2, comfort: t.c ?? 2, active: false, wears: [], fav: false, created: Date.now(), ...patch };
 }
 
-const DEFAULTS = { unit: 'F', loc: { name: 'Naperville, Illinois, US', lat: 41.7508, lon: -88.1535 }, ics: '', cycle: { on: false, lastStart: '', length: 28, period: 5 }, dayPrefs: {}, sample: false, photosOnly: true };
+const DEFAULTS = { unit: 'F', loc: { name: 'Naperville, Illinois, US', lat: 41.7508, lon: -88.1535 }, ics: '', cycle: { on: false, lastStart: '', length: 28, period: 5 }, dayPrefs: {}, sample: false, photosOnly: true, hideSample: false };
 export function settings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('closet.settings')) }; } catch { return { ...DEFAULTS }; }
 }
@@ -56,17 +56,22 @@ export function photoUrl(it) {
 const toDataUrl = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 export async function exportAll() {
   const items = await Promise.all((await allItems()).map(async (i) => ({ ...i, img: i.img ? await toDataUrl(i.img) : null })));
-  return new Blob([JSON.stringify({ v: 1, at: Date.now(), settings: settings(), items, log: await allLogs() })], { type: 'application/json' });
+  // The private calendar link is a secret that grants read access to the calendar, so it never goes into a backup.
+  const { ics, ...safe } = settings();
+  return new Blob([JSON.stringify({ v: 1, at: Date.now(), settings: safe, items, log: await allLogs() })], { type: 'application/json' });
 }
 export async function importAll(file) {
   const data = JSON.parse(await file.text());
   if (data.v !== 1 || !Array.isArray(data.items)) throw new Error('That does not look like a closet backup.');
+  const have = Object.fromEntries((await allItems()).map((i) => [i.id, i]));
   for (const i of data.items) {
     if (i.img) i.img = await (await fetch(i.img)).blob();
     i.created ||= Date.now(); // inbox finds start their clock when they enter the app
-    await putItem(i);
+    // Importing again never undoes your work: what you confirmed, edited or photographed wins; a new photo only fills a gap.
+    const mine = have[i.id];
+    await putItem(mine ? { ...i, ...mine, ...(mine.img ? {} : { img: i.img, cut: i.cut, color: i.img ? i.color : mine.color, photoFrom: i.photoFrom }) } : i);
   }
   for (const l of data.log || []) await putLog(l);
-  if (data.settings) saveSettings(data.settings);
+  if (data.settings) { const { ics, ...rest } = data.settings; saveSettings(rest); }
   return data.items.length;
 }

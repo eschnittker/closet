@@ -57,16 +57,16 @@ export function journalView() {
       h('p', {}, 'Wear counts start the first time you tap “I am wearing this”. A saved plan alone never counts as a wear.'))
       : top && thisMonth(top) ? h('button', { class: 'hero', onclick: () => showItem(top) }, h('div', {}, h('p', { class: 'eyebrow' }, 'Most worn this month'), h('p', { class: 'big' }, `${thisMonth(top)} wear${thisMonth(top) === 1 ? '' : 's'}`), h('p', {}, display(top))), h('span', { class: 'tile' }, visual(top))) : null,
     eligible.length ? h('div', { class: 'stack' }, h('p', { class: 'label' }, 'Closet in rotation'),
-      h('p', { class: 'title sm' }, `${inRotation.length} of ${eligible.length} pieces`),
+      h('p', { class: 'title sm' }, `${inRotation.length} of ${eligible.length} clothing and shoe items worn`),
       h('div', { class: 'marks' }, ...eligible.map((i) => h('i', { class: thisMonth(i) ? 'on' : '' }))),
-      h('p', { class: 'fine' }, began ? `Worn at least once this month. Logging began ${short(began)}; earlier wears are unknown, not zero.` : 'Each mark is one piece of clothing with a photo. Bags and accessories are not counted.')) : null,
+      h('p', { class: 'fine' }, began ? `Each mark is one garment or pair of shoes. Worn at least once this month. Logging began ${short(began)}; earlier wears are unknown, not zero.` : 'Each mark is one garment or pair of shoes with a photo. Bags, jewellery and scarves are not counted.')) : null,
     ins.idle.length ? h('div', { class: 'stack' }, h('hr', { class: 'rule' }), h('p', { class: 'label' }, `Not worn in 45 days · ${ins.idle.length}`),
       h('div', { class: 'idle' }, ...ins.idle.slice(0, 12).map((it) => h('button', { 'aria-label': display(it), onclick: () => { S.subject = it.id; go('looks'); } }, h('span', { class: 'tile' }, visual(it))))),
       h('p', { class: 'fine' }, 'Tap one to see ways to wear it.')) : null,
     h('div', {},
       h('button', { class: 'navrow', onclick: () => go('looks') }, h('div', {}, h('b', {}, 'Bring a piece back'), h('span', { class: 'm' }, 'One underworn piece, up to three looks')), icon('next')),
-      missing.length ? h('details', {}, h('summary', { class: 'navrow' }, h('div', {}, h('b', {}, 'If something is truly missing'), h('span', { class: 'm' }, `${missing.length} staples you do not have a photo of. No need to buy any of them.`)), icon('next')),
+      missing.length ? h('details', {}, h('summary', { class: 'navrow' }, h('div', {}, h('b', {}, 'Pieces to check at home'), h('span', { class: 'm' }, `${missing.length} common staples with no photo here yet. You may well own them: a missing photo is not a gap.`)), icon('next')),
         ...missing.slice(0, 8).map((m) => h('div', { class: 'gap' }, h('span', { class: 'ghost', html: garmentSvg(m.sub, m.color) }),
-          h('div', {}, h('b', {}, m.name), h('p', { class: 'fine' }, m.why + (m.unlocks ? ` Would pair with ${m.unlocks} piece${m.unlocks === 1 ? '' : 's'} you own.` : '')))))) : null,
+          h('div', {}, h('b', {}, m.name), h('p', { class: 'fine' }, 'If you own one, photograph it.' + (m.unlocks ? ` It would pair with ${m.unlocks} piece${m.unlocks === 1 ? '' : 's'} already here.` : '')))))) : null,
       ins.notes.length ? h('div', { class: 'panel' }, h('p', { class: 'label' }, 'The honest read'), ...ins.notes.map((n) => h('p', { class: 'sub' }, n))) : null));
 }

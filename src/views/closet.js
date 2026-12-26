@@ -3,7 +3,7 @@ import { h, visual, sheet, seg, toast, wordmark, icon } from '../ui.js';
 import { S, render, reload, go } from '../state.js';
 import { TYPES, CATS, catOf, nameOf } from '../engine.js';
 import { colorFamily } from '../color.js';
-import { putItem, delItem, newItem } from '../store.js';
+import { putItem, delItem, newItem, saveSettings, importAll } from '../store.js';
 import { garmentSvg } from '../garments.js';
 import { processPhoto } from '../cutout.js';
 
@@ -36,7 +36,7 @@ export function startAdd(forItem) {
     if (!done.length) return toast('Those photos could not be read.');
     if (uncut) toast('Kept the original background on ' + uncut + (uncut > 1 ? ' photos.' : ' photo.'));
     if (forItem) {
-      Object.assign(forItem, { img: done[0].blob, cut: done[0].cut, color: done[0].color, sample: false });
+      Object.assign(forItem, { img: done[0].blob, cut: done[0].cut, color: done[0].color, sample: false, photoFrom: null });
       await putItem(forItem); await reload(); render(); return editItem(forItem);
     }
     tagQueue(done.map((r) => newItem('tee', { img: r.blob, cut: r.cut, color: r.color, draft: true })));
@@ -163,20 +163,42 @@ function reviewInbox() {
   show();
 }
 
+// ---- "Add your own": the two ways a real piece gets in, in one place -------------
+export function addSheet() {
+  const pending = S.items.filter((i) => i.pending).length;
+  const hasSample = S.items.some((i) => i.sample);
+  const file = h('input', { type: 'file', accept: 'application/json,.json', style: { display: 'none' }, onchange: async (e) => {
+    try { const n = await importAll(e.target.files[0]); await reload(); render(); s.close(); toast(`${n} pieces from your order list.`); if (S.items.some((i) => i.pending)) reviewInbox(); } catch (err) { toast(err.message); }
+  } });
+  const s = sheet(h('div', { class: 'stack' },
+    h('h2', { class: 'title sm' }, 'Add your own'),
+    h('p', { class: 'sub' }, 'One piece is enough to start. Lay it flat, shoot from above, and the background is removed on your device.'),
+    h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(); } }, icon('plus'), 'Take or choose a photo'),
+    h('button', { class: 'btn', onclick: () => { if (pending) { s.close(); reviewInbox(); } else file.click(); } }, pending ? `Review my order list · ${pending} to check` : 'Review my order list'),
+    !pending && h('p', { class: 'fine' }, 'Choose the order-list file you were sent. Each piece gets one question: do you still own it?'), file,
+    hasSample ? h('hr', { class: 'rule' }) : null,
+    hasSample ? h('div', { class: 'row between' }, h('span', { class: 'fine' }, S.settings.hideSample ? 'The example pieces are hidden.' : 'Pieces marked “Example” are not yours.'),
+      h('button', { class: 'link', onclick: () => { S.settings = saveSettings({ hideSample: !S.settings.hideSample }); s.close(); render(); toast(S.settings.hideSample ? 'Examples hidden. Bring them back here any time.' : 'Examples are back.'); } }, S.settings.hideSample ? 'Show the examples' : 'Hide the examples')) : null));
+}
+
 // ---- The catalogue -------------------------------------------------------------
 const GROUPS = [['all', 'All'], ['clothes', 'Clothes'], ['shoes', 'Shoes'], ['accessory', 'Accessories']];
 const groupOf = (it) => (catOf(it) === 'shoes' ? 'shoes' : ['bag', 'accessory'].includes(catOf(it)) ? 'accessory' : 'clothes');
 
 export function closetView() {
-  const items = S.items.filter((i) => !i.pending);
+  const items = S.items.filter((i) => !i.pending && !(i.sample && S.settings.hideSample));
   const pending = S.items.filter((i) => i.pending);
+  const onlySample = items.length > 0 && items.every((i) => i.sample);
+  const hiddenSample = S.settings.hideSample && S.items.some((i) => i.sample);
   const hamper = items.filter((i) => i.hamper);
   const shown = items.filter((i) => S.filter === 'all' || groupOf(i) === S.filter)
     .sort((a, b) => needsPhoto(a) - needsPhoto(b) || CATS.findIndex(([c]) => c === catOf(a)) - CATS.findIndex(([c]) => c === catOf(b)) || b.created - a.created);
   const todo = items.filter(needsPhoto).length;
   return h('section', {},
-    h('div', { class: 'top' }, wordmark(), h('button', { class: 'icon-btn', 'aria-label': 'Add pieces', onclick: () => startAdd() }, icon('plus'))),
-    h('div', { class: 'row between' }, h('h1', { class: 'title' }, 'My closet'), h('span', { class: 'sub' }, `${items.length} piece${items.length === 1 ? '' : 's'}`)),
+    h('div', { class: 'top' }, wordmark(), h('button', { class: 'icon-btn', 'aria-label': 'Add your own pieces', onclick: addSheet }, icon('plus'))),
+    h('div', { class: 'row between' }, h('h1', { class: 'title' }, 'My closet'), onlySample || hiddenSample
+      ? h('button', { class: 'link', onclick: addSheet }, onlySample ? 'Sample closet · Add your own' : `${items.length} piece${items.length === 1 ? '' : 's'} · Add`)
+      : h('span', { class: 'sub' }, `${items.length} piece${items.length === 1 ? '' : 's'}`)),
     pending.length ? h('button', { class: 'banner', onclick: reviewInbox }, h('b', {}, `${pending.length} finds from your inbox`), h('span', { class: 'fine' }, 'Tap to say what you still own')) : null,
     hamper.length ? h('div', { class: 'banner' }, h('div', { class: 'row between' }, h('b', {}, `${hamper.length} in the hamper`),
       h('button', { class: 'link', onclick: async () => { for (const i of hamper) { i.hamper = false; await putItem(i); } await reload(); render(); toast('Fresh out of the laundry.'); } }, 'All clean'))) : null,
@@ -184,7 +206,7 @@ export function closetView() {
     todo ? h('p', { class: 'fine' }, `${todo} waiting for a photo${S.settings.photosOnly ? ', and left out of looks until then' : ''}. Tap one to photograph it.`) : null,
     shown.length
       ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card', onclick: () => (needsPhoto(it) ? startAdd(it) : showItem(it)) },
-        h('span', { class: 'tile' + (needsPhoto(it) ? ' todo' : '') + (it.hamper ? ' out' : '') }, visual(it), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper')),
-        h('b', {}, display(it)), h('span', { class: 'm' }, it.source || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
-      : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: () => startAdd() }, icon('plus'), 'Add pieces')));
+        h('span', { class: 'tile' + (needsPhoto(it) ? ' todo' : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo')),
+        h('b', {}, display(it)), it.sample && h('span', { class: 'eg' }, 'Example'), h('span', { class: 'm' }, it.source || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
+      : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: addSheet }, icon('plus'), 'Add your own')));
 }

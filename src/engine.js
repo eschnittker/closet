@@ -156,6 +156,11 @@ export function buildOutfit(closet, ctx, opts = {}) {
       // one statement piece at a time reads intentional
       if (!isNeutral(it.color) && !isNeutral(o.color) && colorFamily(it.color) !== colorFamily(o.color)) s -= 0.25;
     }
+    // Knit sleeves rarely fit over another thick knit; a blazer over one is tight too.
+    const knitUnder = chosen.some((o) => o.sub === 'sweater');
+    if (it.sub === 'cardigan' && knitUnder) s -= 3;
+    if (it.sub === 'blazer' && knitUnder) s -= 0.8;
+    if (it.sub === 'sweater' && catOf(it) === 'top' && locked.outer?.sub === 'cardigan') s -= 3;
     return s;
   };
   const take = (slot, list, required = true) => {
@@ -165,15 +170,21 @@ export function buildOutfit(closet, ctx, opts = {}) {
   };
 
   const out = {};
-  const dresses = by('dress'), tops = by('top'), bottoms = by('bottom');
+  // Hard rule, not a preference: cardigan sleeves are not assumed to fit over another thick knit.
+  const dresses = by('dress'), bottoms = by('bottom'), tops = by('top').filter((t) => !(t.sub === 'sweater' && locked.outer?.sub === 'cardigan'));
   let useDress = !!locked.dress;
   if (!useDress && !locked.top && !locked.bottom && dresses.length && ctx.occasion !== 'active') {
     const bestDress = Math.max(...dresses.map((d) => itemScore(d, ctx, need)));
     const sepOk = tops.length && bottoms.length;
     useDress = !sepOk || (bestDress > 0.9 && rand() < 0.28);
   }
-  if (useDress) out.dress = take('dress', dresses);
-  else {
+  // knitOver: a jumper pulled over the dress, so the dress reads as a skirt. It replaces the outer layer.
+  const knitOver = useDress && (locked.top || (opts.knitOver && !opts.strict));
+  if (useDress) {
+    out.dress = take('dress', dresses);
+    if (knitOver) out.top = take('top', tops.filter((t) => t.sub === 'sweater'), false);
+    if (opts.knitOver && !out.top) return null;
+  } else {
     // Anchor on whichever has fewer options so the scarce piece drives the look.
     if (bottoms.length <= tops.length) { out.bottom = take('bottom', bottoms); out.top = take('top', tops); }
     else { out.top = take('top', tops); out.bottom = take('bottom', bottoms); }
@@ -182,9 +193,10 @@ export function buildOutfit(closet, ctx, opts = {}) {
 
   // strict: keep exactly the locked pieces (plus opts.fill), add nothing else.
   const allow = (slot) => !opts.strict || locked[slot] || opts.fill === slot;
-  const wantOuter = opts.strict ? allow('outer') : (locked.outer || need.outer === 'required' ||
+  const wantOuter = opts.strict ? allow('outer') : out.dress && out.top ? !!locked.outer : (locked.outer || need.outer === 'required' ||
     (need.outer === 'optional' && (rand() < 0.55 || (OCCASIONS[ctx.occasion]?.f === 3))));
-  if (wantOuter && by('outer').length) out.outer = take('outer', by('outer'), false);
+  const outers = by('outer').filter((o) => !(o.sub === 'cardigan' && out.top?.sub === 'sweater'));
+  if (wantOuter && outers.length) out.outer = take('outer', outers, false);
   if (allow('shoes')) out.shoes = take('shoes', by('shoes'), false);
   if (allow('bag') && by('bag').length) out.bag = take('bag', by('bag'), false);
   const acc = by('accessory').filter((a) => (a.sub === 'scarf' ? need.warmth >= 2.5 : true) && !(a.sub === 'hat' && ctx.occasion === 'meeting'));
@@ -193,58 +205,131 @@ export function buildOutfit(closet, ctx, opts = {}) {
 
   const items = Object.values(out);
   const h = harmony(items);
-  const score = items.reduce((a, i) => a + itemScore(i, ctx, need), 0) / items.length + h.s;
-  return { slots: out, items, score, why: explain(out, ctx, need, h) };
+  // Outdoor coverage is judged only from what the closet records: a layer, and on a freezing day a warm one.
+  const covered = out.outer ? (!need.cold || (out.outer.warmth ?? 2) >= 3) : (!need.cold && (out.top?.warmth ?? 0) >= 3);
+  const indoor = need.outer === 'required' && !covered;
+  const score = items.reduce((a, i) => a + itemScore(i, ctx, need), 0) / items.length + h.s - (indoor ? 1.2 : 0);
+  const flats = by('shoes').find((x) => ['flats', 'sneakers'].includes(x.sub) && x.id !== out.shoes?.id);
+  const lessons = lessonsFor(out, h, flats);
+  return { slots: out, items, score, indoor, sig: SIG.map((k) => out[k]?.id || '').join('|'), lessons, lesson: lessons[0], context: contextFor(out, ctx, need, indoor) };
 }
 
-// Several distinct outfits, best first.
+// A look is defined by its garments, layer and shoes. A different bag or earrings is a finishing touch, not a new look.
+const SIG = ['dress', 'top', 'bottom', 'outer', 'shoes'];
+const WEIGHT = { dress: 1, top: 1, bottom: 1, outer: 0.8, shoes: 0.4 };
+const GARMENTS = ['dress', 'top', 'bottom', 'outer'];
+
+// Up to n looks that each earn their place: different garments, layers or shoes, never accessory-only variations.
+// Returns fewer than n when that is all the closet honestly supports.
 export function suggest(closet, ctx, n = 3, opts = {}) {
-  const res = [], seen = new Set();
-  for (let i = 0; i < n * 6 && res.length < n; i++) {
-    const o = buildOutfit(closet, ctx, { ...opts, seed: `${opts.seed ?? ctx.date}:${i}`, jitter: opts.jitter ?? 0.5 + i * 0.12 });
-    if (!o) break;
-    const key = [o.slots.top?.id, o.slots.bottom?.id, o.slots.dress?.id, o.slots.outer?.id].join('|');
-    if (seen.has(key)) continue;
-    seen.add(key); res.push(o);
+  const seed = opts.seed ?? ctx.date;
+  const pinned = new Set(Object.values(opts.locked || {}).map((i) => i.id));
+  const pool = new Map();
+  const run = (tag, extra, count) => {
+    for (let i = 0; i < count; i++) {
+      const o = buildOutfit(closet, ctx, { ...opts, ...extra, seed: `${seed}:${tag}:${i}`, jitter: 0.3 + i * 0.35 });
+      if (o && (!pool.has(o.sig) || pool.get(o.sig).score < o.score)) pool.set(o.sig, o);
+    }
+  };
+  run('base', {}, 8);
+  run('knit', { knitOver: true }, 2);
+  const overlap = (a, b) => SIG.reduce((t, k) => t + (a.slots[k] && a.slots[k].id === b.slots[k]?.id && !pinned.has(a.slots[k].id) ? WEIGHT[k] : 0), 0);
+  const chosen = [];
+  while (chosen.length < n) {
+    let best = null, bv = -Infinity;
+    for (const o of pool.values()) {
+      if (chosen.includes(o)) continue;
+      if (chosen.length && o.score < chosen[0].score - 1.4) continue; // not good enough to show beside the first
+      // Changing only the shoes is a switch you can make yourself, not another look.
+      // The same garments with the layer simply left off is not one either.
+      const same = (c, ks) => ks.every((k) => (c.slots[k]?.id || '') === (o.slots[k]?.id || ''));
+      if (chosen.some((c) => same(c, GARMENTS) || (same(c, ['dress', 'top', 'bottom']) && !(c.slots.outer && o.slots.outer)))) continue;
+      const v = o.score - chosen.reduce((t, c) => t + overlap(c, o), 0);
+      if (v > bv) { bv = v; best = o; }
+    }
+    if (!best) break;
+    chosen.push(best);
+    // Widen the pool away from what is already shown: drop each of its pieces in turn, then all of them.
+    const mine = SIG.map((k) => best.slots[k]).filter((i) => i && !pinned.has(i.id));
+    mine.forEach((i) => run(`x${chosen.length}${i.id}`, { exclude: new Set([i.id]) }, 2));
+    const all = new Set(chosen.flatMap((c) => SIG.filter((k) => k !== 'shoes').map((k) => c.slots[k]).filter((i) => i && !pinned.has(i.id)).map((i) => i.id)));
+    run(`xa${chosen.length}`, { exclude: all }, 3);
+    const core = new Set(chosen.flatMap((c) => ['dress', 'top', 'bottom'].map((k) => c.slots[k]).filter((i) => i && !pinned.has(i.id)).map((i) => i.id)));
+    run(`xc${chosen.length}`, { exclude: core }, 3);
+    run(`xk${chosen.length}`, { exclude: all, knitOver: true }, 1);
   }
-  // A pinned dress with one layer can still differ by shoes.
-  for (let i = 0; i < n * 6 && res.length < n && res.length; i++) {
-    const o = buildOutfit(closet, ctx, { ...opts, seed: `${opts.seed ?? ctx.date}:s${i}`, jitter: 1.2 });
-    const key = o && o.items.map((x) => x.id).sort().join('|');
-    if (!o || seen.has(key) || res.some((r) => r.items.map((x) => x.id).sort().join('|') === key)) continue;
-    seen.add(key); res.push(o);
-  }
-  return res.sort((a, b) => b.score - a.score);
+  // Each look teaches something different where it can.
+  const used = new Set();
+  for (const o of chosen) { o.lesson = o.lessons.find((l) => !used.has(l.key)) || o.lessons[0]; used.add(o.lesson.key); }
+  // And each has its own name.
+  const names = new Set();
+  chosen.forEach((o, i) => {
+    let name = lookName(o, ctx, i);
+    if (names.has(name) && o.slots.outer) name += ` with the ${last(o.slots.outer)}`;
+    if (names.has(name) && o.slots.shoes) name += ` and ${last(o.slots.shoes)}`;
+    names.add(name); o.name = name;
+  });
+  return chosen;
 }
 
-function explain(out, ctx, need, h) {
-  const lines = [];
-  const main = [out.dress, out.top, out.bottom, out.outer].filter(Boolean);
-  // Talk about the clothes, not the shoes and bag; and call a print by its name.
-  const fam = (i) => i.print || colorFamily(i.color);
+// The lesson to show after a switch: one about the piece that changed, if there is one.
+export const lessonAbout = (o, slots = []) => o.lessons.find((l) => l.slots.some((k) => slots.includes(k))) || o.lesson;
+
+const last = (it) => (it.name ? it.name.trim().split(/\s+/).pop().toLowerCase() : TYPES[it.sub].label.split(' /')[0].toLowerCase());
+
+// One visible styling detail and something to try in the mirror. Nothing here claims a fit, length or warmth
+// the closet does not record: each instruction says what to look at and what to do if it is not right.
+function lessonsFor(out, h, flats) {
+  const L = [], add = (key, slots, title, text) => L.push({ key, slots, title, text });
+  const { dress, top, bottom, outer, shoes, bag, accessory } = out;
+  const n = nameOf, fam = (i) => i.print || colorFamily(i.color);
+  const skirted = dress || (bottom?.sub === 'skirt' ? bottom : null);
+  if (dress && top) add('knit-over', ['top', 'dress'], `${cap(last(top))} over the dress, like a skirt`, `Pull the ${n(top)} over the ${n(dress)} so the dress reads as a skirt. Check that the dress sleeves lie flat underneath; if they bunch, skip this one.`);
+  if (dress && outer?.sub === 'cardigan') add('cardi-length', ['outer', 'dress'], 'Cardigan with the bottom button open', `Leave the bottom button of the ${n(outer)} open and look at where it ends. It should stop about where the skirt starts to flare. If it runs longer, push the sleeves up to shorten the line.`);
+  if (dress && outer && outer.sub !== 'cardigan') add('open-layer', ['outer', 'dress'], `${cap(last(outer))} worn open`, `Wear the ${n(outer)} open so a strip of the ${n(dress)} shows from collar to hem. Then button it and compare in the mirror. Keep whichever shows more of the dress.`);
+  if (top && bottom?.sub === 'skirt') add('tuck-skirt', ['top', 'bottom'], top.sub === 'sweater' ? 'Front tuck at the waistband' : 'Tucked in and bloused', top.sub === 'sweater'
+    ? `Tuck just the front of the ${n(top)} into the ${n(bottom)} and leave the back out, so the waistband shows.`
+    : `Tuck the ${n(top)} in all the way, then pull it up a finger's width so it blouses over the waistband of the ${n(bottom)}.`);
+  if (top && bottom && ['jeans', 'trousers'].includes(bottom.sub)) add('tuck-trouser', ['top', 'bottom'], top.sub === 'sweater' ? 'Front tuck, waistband showing' : 'Tucked in, sleeves rolled', top.sub === 'sweater'
+    ? `Tuck the front few inches of the ${n(top)} into the ${n(bottom)} and let the sides fall. You should be able to see the waistband in the mirror.`
+    : `Tuck the ${n(top)} into the ${n(bottom)}, then roll each sleeve twice.`);
+  if (skirted && shoes?.sub === 'boots') add('hem-boots', ['shoes'], 'Boots under the hem', `Try the ${n(skirted)} with the ${n(shoes)} on before you decide. If the hem catches on the boot tops when you walk, ${flats ? `try the ${n(flats)} indoors` : 'choose other shoes'}.`);
+  if (skirted && shoes && ['flats', 'sneakers', 'sandals', 'heels'].includes(shoes.sub)) add('hem-flats', ['shoes'], `${cap(last(shoes))} and space below the hem`,
+    `The ${n(shoes)} leave more space below the hem than boots would.` + (bag && pairScore(shoes.color, bag.color).why === 'tonal' ? ` Repeat their ${colorFamily(shoes.color)} with the ${n(bag)}.` : ''));
+  if (!skirted && bottom && shoes?.sub === 'boots') add('hem-trouser', ['shoes', 'bottom'], 'Hem over the boots', `Let the ${n(bottom)} fall over the top of the ${n(shoes)}. If the hem bunches, cuff it once.`);
+  if (!dress && outer && top?.sub === 'sweater') add('open-over-knit', ['outer', 'top'], `${cap(last(outer))} open over the knit`, `Leave the ${n(outer)} open so the ${n(top)} shows. Closing it over a thick knit adds bulk.`);
+  const main = [dress, top, bottom, outer].filter(Boolean);
+  for (const a of [shoes, bag, accessory].filter(Boolean)) {
+    const b = main.find((m) => !['white', 'black'].includes(colorFamily(m.color)) && colorFamily(m.color) === colorFamily(a.color));
+    if (b) { add('repeat-' + a.id, [catOf(a)], `${cap(fam(b))} used twice`, `The ${n(a)} picks up the ${colorFamily(b.color)} of the ${n(b)}. A colour used twice looks chosen.`); break; }
+  }
+  if (accessory?.sub === 'scarf') add('scarf', ['accessory'], 'Scarf knotted at the neck', `Knot the ${n(accessory)} once, close to the neck, and tuck the ends inside the collar.`);
+  // Always something to say: the colour story of the garments themselves.
   const fams = [...new Set(main.map(fam))];
   const loud = [...new Set(main.filter((i) => i.print || !isNeutral(i.color)).map(fam))];
-  h = { ...h, loud };
-  if (h.loud.length === 1 && fams.length > 1) lines.push(`${cap(h.loud[0])} is the one statement; ${fams.filter((f) => f !== h.loud[0]).join(' and ')} keep${fams.length > 2 ? '' : 's'} it grounded.`);
-  else if (fams.length === 1) lines.push(`Head-to-toe ${fams[0]} reads deliberate and long.`);
-  else if (h.loud.length === 0) lines.push(`${cap(fams.slice(0, 3).join(', ').replace(/, ([^,]*)$/, ' and $1'))}: quiet neutrals that always agree.`);
-  else lines.push(`${cap(h.loud.join(' with '))} is a confident pairing.`);
-  if (ctx.feels != null) {
+  add('colour', [], loud.length === 1 ? `${cap(loud[0])} as the one statement` : 'Quiet colours together',
+    loud.length === 1 && fams.length > 1 ? `${cap(loud[0])} is the one statement here. Keep everything else as plain as it is.`
+      : fams.length === 1 ? `Head-to-toe ${fams[0]} reads as one long line. Keep the shoes simple.`
+        : loud.length === 0 ? `${cap(fams.slice(0, 3).join(', ').replace(/, ([^,]*)$/, ' and $1'))} sit quietly together. Add one small bright thing if it feels flat.`
+          : `${cap(loud.join(' with '))} is a bold pairing. Wear it with plain shoes.`);
+  return L;
+}
+
+// Weather and comfort, stated only as far as the closet's data goes.
+function contextFor(out, ctx, need, indoor) {
+  const lines = [];
+  if (indoor) lines.push('This one is for indoors. If you will be outside, choose a warm coat first.');
+  else if (ctx.feels != null) {
     const t = Math.round(ctx.feels);
-    if (out.outer && need.outer === 'required') lines.push(`It feels like ${t}°, so the ${nameOf(out.outer)} is doing real work.`);
-    else if (need.hot) lines.push(`Feels like ${t}°: light layers only.`);
-    else if (out.outer) lines.push(`${t}° is layer weather; the ${nameOf(out.outer)} comes off easily.`);
-    else lines.push(`Comfortable at ${t}° without a layer.`);
-    if (need.rain && out.shoes) lines.push(`Rain is likely, so ${nameOf(out.shoes)} over anything delicate.`);
+    if (out.outer && need.outer === 'required') lines.push(`It feels like ${t}°, so keep the ${nameOf(out.outer)} on outside.`);
+    else if (need.hot) lines.push(`It feels like ${t}°, so nothing here is heavy.`);
+    else if (out.outer) lines.push(`At ${t}° the ${nameOf(out.outer)} can come off indoors.`);
   }
-  const occ = OCCASIONS[ctx.occasion];
-  if (occ) lines.push(cap(ctx.event ? `"${ctx.event}" is on the calendar, so ${occ.note.replace(/^.*?, so /, '')}.` : occ.note + '.'));
+  if (need.rain && out.shoes) lines.push(TYPES[out.shoes.sub]?.rain ? 'Rain is likely; these shoes can take it.' : 'Rain is likely and these shoes are not for puddles.');
   const waistPiece = out.dress || out.bottom;
-  if (ctx.comfort === 'waist' && waistPiece) lines.push(waistPiece.waist === 'easy' ? `Nothing pressing at the waist: you marked the ${nameOf(waistPiece)} as easy.` : `The ${nameOf(waistPiece)} is the gentlest waist option here, though you have not rated it yet.`);
-  else if (ctx.comfort === 'soft') lines.push('Everything here is from the softer end of your closet.');
-  else if (ctx.comfort === 'move') lines.push('Nothing stiff or fussy, so you can move.');
-  const forgot = main.find((i) => !i.wears?.length);
-  if (forgot) lines.push(`You have not logged the ${nameOf(forgot)} yet. Today is its turn.`);
+  if (ctx.comfort === 'waist' && waistPiece) lines.push(waistPiece.waist === 'easy' ? `You marked the ${nameOf(waistPiece)} as easy on the waist.` : `You have not rated the waist of the ${nameOf(waistPiece)} yet, so treat it as a guess.`);
+  else if (ctx.comfort === 'soft') lines.push('These are from the softer end of your closet.');
+  else if (ctx.comfort === 'move') lines.push('Nothing here is marked stiff or structured.');
   return lines;
 }
 
@@ -254,22 +339,24 @@ export const nameOf = (it) => (it.name || `${colorFamily(it.color)} ${TYPES[it.s
 // Other pieces that could fill one slot while everything else stays put, best first.
 export function alternatives(closet, ctx, slots, slot, n = 8) {
   const locked = { ...slots }; delete locked[slot];
-  return closet.filter((i) => catOf(i) === slot && i.id !== slots[slot]?.id && !i.archived && !i.pending)
+  return closet.filter((i) => catOf(i) === slot && i.id !== slots[slot]?.id && !i.archived && !i.pending && !(slot === 'top' && slots.dress && i.sub !== 'sweater'))
     .map((i) => ({ i, o: buildOutfit(closet, ctx, { locked: { ...locked, [slot]: i }, strict: true, jitter: 0 }) }))
     .filter((x) => x.o).sort((a, b) => b.o.score - a.o.score).slice(0, n).map((x) => x.i);
 }
 
 const DAYNAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-const SHORT = { sneakers: 'sneakers', boots: 'boots', flats: 'flats', heels: 'heels', sandals: 'sandals' };
 // A short, honest title for a look, e.g. "Sunday in navy" or "Navy & boots".
-export function lookName(o, ctx, idx = 0) {
+export function lookName(o, ctx, idx = 0, { shoes } = {}) {
   const hero = o.slots.dress || o.slots.top;
   const f = cap(hero.print || colorFamily(hero.color));
   const day = DAYNAMES[new Date(ctx.date + 'T12:00').getDay()];
+  // After a shoe switch the name says so.
+  if (shoes && o.slots.shoes) return `${f} & ${last(o.slots.shoes)}`;
   if (idx === 0) return `${day} in ${f.toLowerCase()}`;
-  if (idx === 1 && o.slots.outer) return `${f} under the ${TYPES[o.slots.outer.sub].label.toLowerCase()}`;
-  const shoe = o.slots.shoes && (o.slots.shoes.name?.trim().split(/\s+/).pop().toLowerCase() || SHORT[o.slots.shoes.sub] || 'shoes');
-  return shoe ? `${f} & ${shoe}` : `${f}, take ${idx + 1}`;
+  // Later looks are named for what makes them different.
+  if (o.slots.dress && o.slots.top) return `${f} under the ${last(o.slots.top)}`;
+  if (o.slots.dress) return o.slots.outer ? `${f} with the ${last(o.slots.outer)}` : o.slots.shoes ? `${f} & ${last(o.slots.shoes)}` : `${f}, take ${idx + 1}`;
+  return `${cap(last(o.slots.top))} and ${last(o.slots.bottom)}`;
 }
 // Familiar, forgotten or new: based only on wears that were actually logged.
 export function lookRole(o) {
