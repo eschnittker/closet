@@ -7,6 +7,8 @@ import { looksView } from './views/looks.js';
 import { journalView } from './views/journal.js';
 import { settingsView } from './views/settings.js';
 import { upgradeSample } from './sample.js';
+import { fromHandoff } from './link.js';
+import { linkSheet } from './views/closet.js';
 
 const TABS = [['tomorrow', 'Plan', 'cal'], ['closet', 'Closet', 'hanger'], ['looks', 'Looks', 'layers'], ['journal', 'Journal', 'journal']];
 const VIEWS = { tomorrow: todayView, closet: closetView, looks: looksView, journal: journalView, settings: settingsView };
@@ -34,6 +36,9 @@ onRender(() => {
   render();
   await refreshContext();
   render();
+  // A product sent from the "Send to Selvedge" bookmark arrives in the address after #add=.
+  const handoff = () => { if (!location.hash.startsWith('#add=')) return; const found = fromHandoff(location.hash); history.replaceState(null, '', location.pathname + location.search); if (found) { go('closet'); linkSheet(null, found); } };
+  handoff(); addEventListener('hashchange', handoff);
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch(() => {});
   // Coming back to the app (the morning tap): refresh the day.

@@ -4,6 +4,7 @@
 // If either is unavailable the link is still saved, with a name worked out from the address itself.
 
 import { findComposition } from './fiber.js';
+import { readPage, blocked } from './page.js';
 
 const tidy = (s) => s.replace(/\s+/g, ' ').trim();
 const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
@@ -60,7 +61,19 @@ async function fromShop(link) {
 export async function lookUp(input) {
   const link = normalise(input);
   const guess = fromAddress(link);
+  // A link straight to a picture is the photo itself.
+  if (/\.(jpe?g|png|webp|avif|gif)(\?|$)/i.test(new URL(link).pathname)) return { link, ...guess, images: [link], via: 'image' };
   try { const shop = await fromShop(link); if (shop) return shop; } catch {}
+  // Any other shop: fetch the page (directly if it allows, otherwise through a public relay) and read its product data.
+  for (const src of [link, 'https://api.allorigins.win/raw?url=' + encodeURIComponent(link)]) {
+    try {
+      const r = await fetch(src, { signal: AbortSignal.timeout(12000) });
+      const html = r.ok ? await r.text() : '';
+      if (blocked(html)) continue;
+      const p = readPage(html, link);
+      if (p.name && (p.images.length || p.listPrice)) { const brand = p.brand || guess.brand; return { link, brand, name: cleanTitle(p.name, brand) || guess.name, colorName: p.colorName, fiber: p.fiber, images: p.images, listPrice: p.listPrice, via: 'page' }; }
+    } catch {}
+  }
   try {
     const r = await fetch('https://api.microlink.io/?url=' + encodeURIComponent(link), { signal: AbortSignal.timeout(15000) });
     const j = await r.json();
@@ -96,4 +109,25 @@ export async function shrink(blob, max = 800) {
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
     return await new Promise((r) => c.toBlob((b) => r(b || blob), 'image/jpeg', 0.8));
   } catch { return blob; }
+}
+
+// ---- "Send to Selvedge": the product is read in the user's own browser, on the shop's page, where nothing blocks it.
+// The bookmark gathers the product's name, brand, price, colour, pictures and fabric line and opens the app with them.
+export function bookmarklet(appUrl) {
+  const code = `(()=>{const q=s=>(document.querySelector(s)||{}).content||'';let p={};const w=n=>{if(!n||typeof n!='object')return;if(Array.isArray(n))return n.forEach(w);if(/Product/.test([].concat(n['@type']||[]).join())&&!p.name)p=n;['@graph','mainEntity','hasVariant'].forEach(k=>w(n[k]))};document.querySelectorAll('script[type="application/ld+json"]').forEach(s=>{try{w(JSON.parse(s.textContent))}catch(e){}});const im=[].concat(p.image||[]).map(i=>i&&(i.url||i.contentUrl||i)).concat(q('meta[property="og:image"]'),[...document.images].filter(i=>i.naturalWidth>=500&&i.naturalHeight>=500).map(i=>i.currentSrc||i.src)).filter(u=>typeof u=='string'&&/^http/.test(u));const o=[].concat(p.offers||[])[0]||{};const f=(document.body.innerText.match(/(?:\\d{1,3}(?:\\.\\d)?%\\s*[A-Za-z][A-Za-z ]{2,28}[,;\\/&\\s]*){1,6}/g)||[]).sort((a,b)=>b.length-a.length)[0]||'';const d={u:location.href,n:p.name||q('meta[property="og:title"]')||document.title,b:(p.brand&&(p.brand.name||p.brand))||q('meta[property="og:site_name"]'),p:o.price||o.lowPrice||q('meta[property="product:price:amount"]'),c:typeof p.color=='string'?p.color:'',m:typeof p.material=='string'?p.material:'',i:[...new Set(im)].slice(0,10),t:f.trim().slice(0,200)};location.href=${JSON.stringify(appUrl)}+'#add='+encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(d)))))})()`;
+  return 'javascript:' + encodeURIComponent(code);
+}
+
+// What the bookmark sent, as the same shape lookUp returns. Everything in it is treated as untrusted text.
+export function fromHandoff(hash) {
+  try {
+    const d = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(hash.replace(/^#add=/, ''))))));
+    const link = normalise(String(d.u || ''));
+    const guess = fromAddress(link);
+    const brand = tidy(String(d.b || '')).slice(0, 60) || guess.brand;
+    const price = parseFloat(d.p);
+    return { link, brand, name: cleanTitle(String(d.n || '').slice(0, 200), brand) || guess.name, colorName: tidy(String(d.c || '')).slice(0, 60),
+      fiber: findComposition([d.m, d.t].filter(Boolean).join('\n')), images: (Array.isArray(d.i) ? d.i : []).filter((u) => typeof u === 'string' && /^https:\/\//.test(u)).slice(0, 10),
+      listPrice: Number.isFinite(price) && price > 0 ? Math.round(price * 100) / 100 : null, via: 'bookmark' };
+  } catch { return null; }
 }

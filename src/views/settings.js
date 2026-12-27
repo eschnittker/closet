@@ -4,6 +4,7 @@ import { saveSettings, exportAll, importAll } from '../store.js';
 import { geocode, iso, cyclePhase } from '../context.js';
 import { loadSample, clearSample } from '../sample.js';
 import { downloadBackup } from './closet.js';
+import { bookmarklet } from '../link.js';
 
 const set = async (patch, ctx) => { S.settings = saveSettings(patch); if (ctx) await refreshContext(); render(); };
 
@@ -58,6 +59,12 @@ export function settingsView() {
         h('label', { class: 'f' }, 'Cycle length (days)', h('input', { class: 'field', type: 'number', min: 20, max: 45, value: cy.length, onchange: (e) => cyc({ length: Math.min(45, Math.max(20, +e.target.value || 28)) }) })),
         h('div', { class: 'row' }, h('button', { class: 'btn auto small', onclick: () => { cyc({ lastStart: iso(new Date()) }); toast('Noted. Day 1.'); } }, 'Period started today'),
           ph && h('span', { class: 'muted' }, `Today: ${ph.phase}, day ${ph.day}`)))),
+
+    h('div', { class: 'panel' }, h('h2', {}, 'Send to Selvedge'),
+      h('p', { class: 'fine' }, 'Adds a piece from any shop’s product page, including shops that block link readers, because it reads the page in your own browser. It sends the product’s name, brand, price, pictures and fabric line to this app and nothing else.'),
+      h('a', { class: 'btn auto small bookmark', href: bookmarklet(location.origin + import.meta.env.BASE_URL), onclick: (e) => { e.preventDefault(); toast('Drag this to your bookmarks bar, or use Copy below on a phone.'); } }, 'Send to Selvedge'),
+      h('p', { class: 'fine' }, 'On a computer: drag that button to your bookmarks bar. On an iPhone or iPad: tap Copy, bookmark any page in Safari, edit that bookmark, and paste this in place of its address. Then, on a product page, open your bookmarks and tap it.'),
+      h('button', { class: 'link', onclick: async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(bookmarklet(location.origin + import.meta.env.BASE_URL)); b.textContent = 'Copied'; } catch { toast('Copy is not available here.'); } } }, 'Copy the bookmark’s address')),
 
     h('div', { class: 'panel' }, h('h2', {}, 'Fabrics'),
       h('p', { class: 'fine' }, 'Garments whose main fabric reaches this share are offered for review. Nothing is ever moved or flagged for donation automatically.'),

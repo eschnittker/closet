@@ -7,6 +7,7 @@ import { putItem, delItem, newItem, saveSettings, importAll, refUrl, exportAll }
 import { garmentSvg } from '../garments.js';
 import { processPhoto } from '../cutout.js';
 import { lookUp, fetchPhoto, shrink } from '../link.js';
+import { toast as say } from '../ui.js';
 import { fiberStatus, fiberSummary, findComposition, DECISIONS } from '../fiber.js';
 
 const display = (it) => it.name || nameOf(it);
@@ -323,7 +324,7 @@ export function receiptSheet() {
 // ---- Add from a shop link -------------------------------------------------------
 // Paste a product link: the name, brand and photo are read from the page where possible, the link is kept
 // on the piece either way, and you say whether the shop's photo shows the piece on its own.
-export function linkSheet(target) {
+export function linkSheet(target, preset) {
   const box = h('div', { class: 'stack' });
   const s = sheet(box, { wide: true });
   const input = h('input', { class: 'field', type: 'url', inputMode: 'url', placeholder: 'Paste the product link', autocapitalize: 'off', autocomplete: 'off' });
@@ -331,7 +332,7 @@ export function linkSheet(target) {
   const go = h('button', { class: 'btn primary', onclick: async () => {
     let found;
     go.disabled = true; status.textContent = 'Reading the product page';
-    try { found = await lookUp(input.value); } catch { go.disabled = false; status.textContent = 'That does not look like a web link. Paste the full address of the product page.'; return; }
+    try { found = preset || await lookUp(input.value); } catch { go.disabled = false; status.textContent = 'That does not look like a web link. Paste the full address of the product page.'; return; }
     const draft = target || newItem('tee', { name: found.name, source: found.brand, link: found.link, colorName: found.colorName || '', listPrice: found.listPrice ?? null, fiber: found.fiber || '', fiberFrom: found.fiber ? 'shop' : null, draft: true });
     if (target && !target.fiber && found.fiber) Object.assign(target, { fiber: found.fiber, fiberFrom: 'shop' });
     if (target) Object.assign(target, { link: target.link || found.link, listPrice: target.listPrice ?? found.listPrice ?? null, colorName: target.colorName || found.colorName || '' });
@@ -340,7 +341,21 @@ export function linkSheet(target) {
     if (!found.images.length) {
       put(box, ...head,
         h('p', { class: 'fine' }, found.via === 'address' ? 'The page could not be read just now, so the name comes from the link itself. The link is kept; you can fix the name and add a photo next.' : 'The page did not offer a photo. The link is kept; add your own photo whenever you like.'),
-        h('button', { class: 'btn primary', onclick: finish }, 'Continue'));
+        h('p', { class: 'fine' }, 'Some shops block readers. Two ways round it: on the shop’s page, press and hold the product photo and choose Copy, then tap “Paste a copied photo” here. Or use the “Send to Selvedge” bookmark from Settings, which reads the page in your own browser.'),
+        h('button', { class: 'btn', onclick: async (e) => {
+          const b = e.currentTarget;
+          try {
+            const items = await navigator.clipboard.read();
+            let blob = null;
+            for (const it of items) { const t = it.types.find((x) => x.startsWith('image/')); if (t) { blob = await it.getType(t); break; } }
+            if (!blob) { b.textContent = 'No photo on the clipboard yet. Copy it, then tap again'; return; }
+            b.disabled = true; b.textContent = 'Cutting out';
+            const r = await processPhoto(blob); Object.assign(draft, { img: r.blob, cut: r.cut, color: r.color, photoFrom: 'retailer' });
+            finish();
+          } catch { b.textContent = 'This browser would not share the clipboard. Save the photo and upload it instead'; }
+        } }, 'Paste a copied photo'),
+        h('button', { class: 'btn', onclick: () => { s.close(); if (target) startAdd(target); else { draft.unsorted = true; putItem(draft).then(() => startAdd(draft)); } } }, 'Upload a photo instead'),
+        h('button', { class: 'btn primary', onclick: finish }, 'Continue without a photo'));
       return;
     }
     // Shops usually show several photos. Pick the one that shows the piece best: on its own if there is one.
@@ -366,7 +381,8 @@ export function linkSheet(target) {
   } }, 'Find it');
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
   box.append(h('h2', { class: 'title sm' }, target ? 'Get the shop’s photos' : 'Add from a link'), h('p', { class: 'sub' }, target ? `For your ${display(target)}.` : 'For a piece you own but have no photo of, or one whose product page you want to keep.'), input, go, status);
-  if (target?.link) { input.value = target.link; setTimeout(() => go.click(), 100); } else setTimeout(() => input.focus(), 250);
+  if (preset) { input.value = preset.link; setTimeout(() => go.click(), 50); }
+  else if (target?.link) { input.value = target.link; setTimeout(() => go.click(), 100); } else setTimeout(() => input.focus(), 250);
 }
 
 // ---- "Add your own": the two ways a real piece gets in, in one place -------------
@@ -393,6 +409,25 @@ export async function downloadBackup() {
   const b = await exportAll();
   const a = h('a', { href: URL.createObjectURL(b), download: `selvedge-closet-${new Date().toISOString().slice(0, 10)}.json` });
   document.body.append(a); a.click(); a.remove();
+}
+
+// Pieces that have a product link but are still missing a photo, a fabric line or a price.
+const thin = (i) => i.link && !i.pending && !i.out && ((!i.img && !i.ref) || !i.fiber || (i.price == null && !i.listPrice));
+// Go back to each piece's own product page and fill in only what is empty. Nothing she entered is overwritten.
+async function enrich(list, note) {
+  let photos = 0, fabrics = 0, prices = 0, missed = 0;
+  for (let n = 0; n < list.length; n++) {
+    const it = list[n]; note(`Reading ${n + 1} of ${list.length}: ${display(it)}`);
+    let f; try { f = await lookUp(it.link); } catch { missed++; continue; }
+    if (f.via === 'address' || f.via === 'reader') { missed++; if (!f.images.length) continue; }
+    if (!it.fiber && f.fiber) { it.fiber = f.fiber; it.fiberFrom = 'shop'; fabrics++; }
+    if (it.price == null && !it.listPrice && f.listPrice) { it.listPrice = f.listPrice; prices++; }
+    if (!it.colorName && f.colorName) it.colorName = f.colorName;
+    if (!it.img && !it.ref && f.images.length) { const b = await fetchPhoto(f.images[0]); if (b) { it.ref = await shrink(b); photos++; } }
+    await putItem(it);
+  }
+  await reload(); render();
+  return `Added ${photos} photo${photos === 1 ? '' : 's'}, ${fabrics} fabric line${fabrics === 1 ? '' : 's'} and ${prices} price${prices === 1 ? '' : 's'}.` + (missed ? ` ${missed} shop${missed === 1 ? '' : 's'} would not let the page be read; use the Send to Selvedge bookmark for those.` : '');
 }
 
 // ---- Letting go ----------------------------------------------------------------
@@ -450,6 +485,7 @@ const groupOf = (it) => (catOf(it) === 'shoes' ? 'shoes' : ['bag', 'accessory'].
 export function closetView() {
   const items = S.items.filter((i) => !i.pending && !i.unsorted && !i.out && !(i.sample && S.settings.hideSample));
   const drafts = S.items.filter((i) => i.unsorted);
+  const fillable = S.items.filter(thin);
   const mine = S.items.filter((i) => !i.sample && !i.pending && !i.unsorted);
   // Offer a backup once there is real work to lose, and again after another ten pieces.
   const nudge = mine.length >= 3 && mine.length >= (S.settings.backupCount ?? 0) + (S.settings.backupCount == null ? 0 : 10);
@@ -473,6 +509,8 @@ export function closetView() {
       : h('span', { class: 'sub' }, `${items.length} piece${items.length === 1 ? '' : 's'}`)),
     bag.length ? h('button', { class: 'banner', onclick: bagSheet }, h('b', {}, 'The bag'), h('span', { class: 'fine' }, [['donate', 'to donate'], ['sell', 'to sell']].map(([o, l]) => { const c = bag.filter((i) => i.out === o).length; return c ? `${c} ${l}` : null; }).filter(Boolean).join(' · ') + ' · tap to tick them off')) : null,
     pending.length ? h('button', { class: 'banner', onclick: reviewInbox }, h('b', {}, `Review ${pending.length} purchase${pending.length === 1 ? '' : 's'}`), h('span', { class: 'fine' }, 'Tap to say what you still own')) : null,
+    fillable.length ? h('div', { class: 'banner' }, h('b', {}, `Fill in missing details · ${fillable.length}`), h('span', { class: 'fine', id: 'fill-note' }, 'Photos, fabric and price from each piece’s own product page. Nothing you entered is changed.'),
+      h('button', { class: 'link', onclick: async (e) => { const b = e.currentTarget, note = document.getElementById('fill-note'); b.disabled = true; b.textContent = 'Working'; const msg = await enrich(fillable, (t) => { note.textContent = t; }); say(msg); } }, 'Fill them in')) : null,
     drafts.length ? h('button', { class: 'banner', onclick: () => tagQueue([...drafts]) }, h('b', {}, `Resume ${drafts.length} photo${drafts.length === 1 ? '' : 's'}`), h('span', { class: 'fine' }, 'Cut out and waiting for you to say what they are')) : null,
     nudge ? h('div', { class: 'banner' }, h('b', {}, 'Back up my closet'), h('span', { class: 'fine' }, 'Saved in this browser. Export a copy to keep it safe or use it on another device.'),
       h('div', { class: 'row' }, h('button', { class: 'link', onclick: async () => { await downloadBackup(); S.settings = saveSettings({ backupAt: Date.now(), backupCount: mine.length }); render(); } }, 'Export a copy'),

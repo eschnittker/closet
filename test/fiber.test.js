@@ -54,3 +54,15 @@ test('finding a composition in a shop description or text read off a label photo
   assert.equal(fiberStatus(findComposition('MACHINE WASH COLD\nSHELL: 90% POLYESTER 10% WOOL\nLINING: 100% POLYESTER\nRN 12345')).share, 90);
   assert.equal(findComposition('Free shipping over $100. 30% off today.'), '');
 });
+
+import { readPage, blocked } from '../src/page.js';
+test('a generic shop page: structured product data, sharing tags, and bot walls', () => {
+  const html = `<html><head><title>Linen Shirt | Shop</title><meta property="og:site_name" content="Quince"><meta property="og:image" content="//cdn.x.com/a.jpg">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList"},{"@type":"Product","name":"European Linen Shirt","brand":{"@type":"Brand","name":"Quince"},"color":"Blue Pinstripe","image":["https://cdn.x.com/1.jpg",{"@type":"ImageObject","url":"/img/2.jpg"}],"description":"Airy. 100% European linen. Machine wash.","offers":{"@type":"AggregateOffer","lowPrice":"39.90","priceCurrency":"USD"}}]}</script></head><body>` + 'x'.repeat(2000) + '</body></html>';
+  const r = readPage(html, 'https://www.quince.com/women/linen-shirt');
+  assert.equal(r.name, 'European Linen Shirt'); assert.equal(r.brand, 'Quince'); assert.equal(r.colorName, 'Blue Pinstripe'); assert.equal(r.listPrice, 39.9); assert.equal(r.fiber, '100% European linen');
+  assert.deepEqual(r.images.slice(0, 3), ['https://cdn.x.com/1.jpg', 'https://www.quince.com/img/2.jpg', 'https://cdn.x.com/a.jpg']);
+  const og = readPage('<title>Tee</title><meta content="Cool Tee" property="og:title"><meta property="og:image" content="https://a.b/c.png"><meta property="product:price:amount" content="24.00">' + 'x'.repeat(2000), 'https://a.b/p');
+  assert.equal(og.name, 'Cool Tee'); assert.equal(og.listPrice, 24); assert.deepEqual(og.images, ['https://a.b/c.png']);
+  assert.ok(blocked('<html><title>Access Denied</title></html>')); assert.ok(blocked('<html><head><title>Just a moment...</title></head>' + 'x'.repeat(3000))); assert.ok(!blocked(html));
+});
