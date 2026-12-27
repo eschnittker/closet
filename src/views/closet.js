@@ -97,7 +97,7 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
   } }, isNew ? (remaining ? `Save · ${remaining} more` : 'Save') : 'Save');
 
   const body = h('div', { class: 'edit' },
-    h('h2', { class: 'title sm' }, isNew ? 'What is it?' : 'Edit this piece'),
+    h('h2', { class: 'title sm' }, isNew ? (draft.name && !draft.img ? `What is the ${draft.name}?` : 'What is it?') : 'Edit this piece'),
     h('div', { class: 'row', style: { flexWrap: 'nowrap', alignItems: 'flex-start' } }, preview,
       h('div', { class: 'stack', style: { flex: 1, minWidth: 0 } }, text('name', 'Name, e.g. Gingham dress'), text('source', 'Brand'), h('div', { class: 'row' }, color, fam))),
     isNew ? types : h('details', {}, h('summary', { class: 'link' }, 'Change type'), types),
@@ -144,6 +144,7 @@ export function showItem(it) {
       h('button', { class: 'link quiet', onclick: async (e) => { try { await navigator.clipboard.writeText(it.affiliate || it.link); e.currentTarget.textContent = 'Copied'; } catch { toast(it.affiliate || it.link); } } }, 'Copy link')),
     it.hamper && h('p', { class: 'fine' }, 'In the hamper, so it is left out of looks.'),
     needsPhoto(it) && it.ref && h('p', { class: 'fine' }, 'This is the shop’s photo, worn by a model. It helps you recognise the piece, but looks need a photo of the piece on its own.' + (it.refNote ? ' ' + it.refNote : '')),
+    needsPhoto(it) && it.link && !it.ref ? h('button', { class: 'btn', onclick: () => { s.close(); linkSheet(it); } }, 'Get the shop’s photos') : null,
     needsPhoto(it) ? h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(it); } }, icon('plus'), 'Add a photo')
       : h('button', { class: 'btn primary', disabled: !!it.hamper, onclick: () => { s.close(); S.subject = it.id; go('looks'); } }, icon('hanger'), `Style this ${TYPES[it.sub]?.label.split(' /')[0].toLowerCase() || 'piece'}`),
     h('div', { class: 'row between' },
@@ -177,10 +178,56 @@ function reviewInbox() {
   show();
 }
 
+// ---- Scan a paper receipt -------------------------------------------------------
+// For things bought in person. The text is read on the device; you confirm which lines are clothes.
+export function receiptSheet() {
+  const input = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+  input.onchange = async () => {
+    const file = input.files[0]; input.remove();
+    if (!file) return;
+    const status = h('p', { class: 'sub' }, 'Getting the reader ready'), bar = h('div', { class: 'bar' }, h('i'));
+    const box = h('div', { class: 'stack' }, h('h2', { class: 'title sm' }, 'Reading the receipt'), status, bar,
+      h('p', { class: 'fine' }, 'The photo is read on your device and is not kept. The first scan downloads the reader once.'));
+    const s = sheet(box, { wide: true });
+    let found;
+    try {
+      const { readReceipt, parseReceipt } = await import('../receipt.js');
+      found = parseReceipt(await readReceipt(file, (p) => { status.textContent = 'Reading'; bar.firstChild.style.width = `${Math.round(p * 100)}%`; }));
+    } catch (e) { console.error(e); box.replaceChildren(h('h2', { class: 'title sm' }, 'That did not work'), h('p', { class: 'sub' }, 'The receipt reader could not load. Check your connection and try again, or add the piece with a photo.')); return; }
+    const store = h('input', { class: 'field', value: found.store, placeholder: 'Shop' });
+    const date = h('input', { class: 'field', type: 'date', value: found.date });
+    const rows = found.lines.map((l) => ({ ...l, on: true }));
+    const list = h('div', { class: 'stack' });
+    const add = h('button', { class: 'btn primary' });
+    const paint = () => {
+      const n = rows.filter((r) => r.on && r.name.trim()).length;
+      add.textContent = n ? `Add ${n} piece${n === 1 ? '' : 's'}` : 'Nothing ticked'; add.disabled = !n;
+    };
+    const row = (r) => h('div', { class: 'rcpt' },
+      h('input', { type: 'checkbox', checked: r.on, 'aria-label': 'This is clothing', onchange: (e) => { r.on = e.target.checked; paint(); } }),
+      h('input', { class: 'field', value: r.name, 'aria-label': 'Name', oninput: (e) => { r.name = e.target.value; paint(); } }),
+      h('input', { class: 'field price', type: 'number', step: '0.01', inputMode: 'decimal', value: r.price ?? '', 'aria-label': 'Price', oninput: (e) => { r.price = e.target.value === '' ? null : +e.target.value; } }));
+    rows.forEach((r) => list.append(row(r)));
+    add.onclick = () => {
+      const src = store.value.trim(), when = date.value;
+      const drafts = rows.filter((r) => r.on && r.name.trim()).map((r) => newItem('tee', { name: r.name.trim(), price: r.price ?? undefined, source: src, bought: when, draft: true }));
+      s.close(); tagQueue(drafts);
+    };
+    box.replaceChildren(h('h2', { class: 'title sm' }, rows.length ? 'Which of these are clothes?' : 'No priced lines found'),
+      h('p', { class: 'sub' }, rows.length ? 'Untick anything that is not a piece for your closet, and fix any name or price the reader got wrong.' : 'Receipt print is hard to read. Add the piece by hand below, or try again in brighter, flatter light.'),
+      h('div', { class: 'grid2' }, h('label', { class: 'f' }, 'Shop', store), h('label', { class: 'f' }, 'Date', date)),
+      list,
+      h('button', { class: 'link', onclick: () => { const r = { name: '', price: null, on: true }; rows.push(r); list.append(row(r)); paint(); list.lastChild.querySelector('.field').focus(); } }, icon('plus'), 'Add a line by hand'),
+      add, h('p', { class: 'fine' }, 'Next you tap each one’s type. Add photos whenever you like; the price paid is saved now.'));
+    paint();
+  };
+  document.body.append(input); input.click();
+}
+
 // ---- Add from a shop link -------------------------------------------------------
 // Paste a product link: the name, brand and photo are read from the page where possible, the link is kept
 // on the piece either way, and you say whether the shop's photo shows the piece on its own.
-export function linkSheet() {
+export function linkSheet(target) {
   const box = h('div', { class: 'stack' });
   const s = sheet(box, { wide: true });
   const input = h('input', { class: 'field', type: 'url', inputMode: 'url', placeholder: 'Paste the product link', autocapitalize: 'off', autocomplete: 'off' });
@@ -189,8 +236,9 @@ export function linkSheet() {
     let found;
     go.disabled = true; status.textContent = 'Reading the product page';
     try { found = await lookUp(input.value); } catch { go.disabled = false; status.textContent = 'That does not look like a web link. Paste the full address of the product page.'; return; }
-    const draft = newItem('tee', { name: found.name, source: found.brand, link: found.link, colorName: found.colorName || '', listPrice: found.listPrice ?? null, draft: true });
-    const finish = () => { s.close(); editItem(draft, { isNew: true, onDone: async () => { await reload(); render(); toast('Added, with its product link.'); } }); };
+    const draft = target || newItem('tee', { name: found.name, source: found.brand, link: found.link, colorName: found.colorName || '', listPrice: found.listPrice ?? null, draft: true });
+    if (target) Object.assign(target, { link: target.link || found.link, listPrice: target.listPrice ?? found.listPrice ?? null, colorName: target.colorName || found.colorName || '' });
+    const finish = async () => { s.close(); if (target) { await putItem(target); await reload(); render(); return showItem(target); } editItem(draft, { isNew: true, onDone: async () => { await reload(); render(); toast('Added, with its product link.'); } }); };
     const head = [h('h2', { class: 'title sm' }, found.name || 'Link saved'), h('p', { class: 'sub' }, [found.brand, found.colorName, found.listPrice && `listed at $${found.listPrice.toFixed(2).replace(/\.00$/, '')} today`].filter(Boolean).join(' · '))];
     if (!found.images.length) {
       box.replaceChildren(...head,
@@ -220,8 +268,8 @@ export function linkSheet() {
       note, h('button', { class: 'link quiet', onclick: finish }, 'Skip the photo'));
   } }, 'Find it');
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
-  box.append(h('h2', { class: 'title sm' }, 'Add from a link'), h('p', { class: 'sub' }, 'For a piece you own but have no photo of, or one whose product page you want to keep.'), input, go, status);
-  setTimeout(() => input.focus(), 250);
+  box.append(h('h2', { class: 'title sm' }, target ? 'Get the shop’s photos' : 'Add from a link'), h('p', { class: 'sub' }, target ? `For your ${display(target)}.` : 'For a piece you own but have no photo of, or one whose product page you want to keep.'), input, go, status);
+  if (target?.link) { input.value = target.link; setTimeout(() => go.click(), 100); } else setTimeout(() => input.focus(), 250);
 }
 
 // ---- "Add your own": the two ways a real piece gets in, in one place -------------
@@ -236,6 +284,7 @@ export function addSheet() {
     h('p', { class: 'sub' }, 'One piece is enough to start. Lay it flat, shoot from above, and the background is removed on your device.'),
     h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(); } }, icon('plus'), 'Take or choose a photo'),
     h('button', { class: 'btn', onclick: () => { s.close(); linkSheet(); } }, 'Add from a shop link'),
+    h('button', { class: 'btn', onclick: () => { s.close(); receiptSheet(); } }, 'Scan a paper receipt'),
     h('button', { class: 'btn', onclick: () => { if (pending) { s.close(); reviewInbox(); } else file.click(); } }, pending ? `Review my order list · ${pending} to check` : 'Review my order list'),
     !pending && h('p', { class: 'fine' }, 'Choose the order-list file you were sent. Each piece gets one question: do you still own it?'), file,
     hasSample ? h('hr', { class: 'rule' }) : null,
@@ -316,7 +365,7 @@ export function closetView() {
     sel ? h('p', { class: 'fine' }, 'Tap the pieces you are done with, then choose what happens to them.') : null,
     todo ? h('p', { class: 'fine' }, `${todo} waiting for a photo${S.settings.photosOnly ? ', and left out of looks until then' : ''}. Tap one to photograph it.`) : null,
     shown.length
-      ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card' + (sel?.has(it.id) ? ' picked' : ''), 'aria-pressed': sel ? String(sel.has(it.id)) : null, onclick: () => { if (sel) { sel.has(it.id) ? sel.delete(it.id) : sel.add(it.id); return render(); } needsPhoto(it) && !it.ref ? startAdd(it) : showItem(it); } },
+      ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card' + (sel?.has(it.id) ? ' picked' : ''), 'aria-pressed': sel ? String(sel.has(it.id)) : null, onclick: () => { if (sel) { sel.has(it.id) ? sel.delete(it.id) : sel.add(it.id); return render(); } needsPhoto(it) && !it.ref && !it.link ? startAdd(it) : showItem(it); } },
         h('span', { class: 'tile' + (needsPhoto(it) ? (it.ref ? ' hasref' : ' todo') : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), sel?.has(it.id) && h('span', { class: 'tick' }, icon('check')), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo')),
         h('b', {}, display(it)), it.sample && h('span', { class: 'eg' }, 'Example'), h('span', { class: 'm' }, [it.source, it.colorName].filter(Boolean).join(' · ') || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
       : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: addSheet }, icon('plus'), 'Add your own')),

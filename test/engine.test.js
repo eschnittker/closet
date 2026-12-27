@@ -153,3 +153,11 @@ test('a shop link gives a sensible name and brand without any network', () => {
   assert.equal(normalise('kotn.com/products/mina-tee'), 'https://kotn.com/products/mina-tee');
   assert.throws(() => normalise('not a link'));
 });
+
+import { parseReceipt } from '../src/receipt.js';
+test('a receipt becomes a list of pieces with prices, without totals or payment lines', () => {
+  const r = parseReceipt(['MADEWELL', '123 Main Street Naperville IL', '12/20/2026 3:41 PM', '', '00451236 PERFECT VINTAGE JEAN   128.00 T', 'WHISPER COTTON TEE ........ $24.50', '1 @ LEATHER BELT 48,00', 'RETURN SCARF -20.00', 'SUBTOTAL 200.50', 'TAX 14.04', 'TOTAL $214.54', 'VISA ****1234 214.54', 'ITEMS SOLD 3', 'Thank you'].join('\n'));
+  assert.equal(r.store, 'Madewell'); assert.equal(r.date, '2026-12-20');
+  assert.deepEqual(r.lines, [{ name: 'Perfect Vintage Jean', price: 128 }, { name: 'Whisper Cotton Tee', price: 24.5 }, { name: 'Leather Belt', price: 48 }]);
+  assert.deepEqual(parseReceipt('').lines, []);
+});

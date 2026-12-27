@@ -10,7 +10,8 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@imgly/background-removal": "^1.7.0"
+    "@imgly/background-removal": "^1.7.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "vite": "^6.0.0"
