@@ -39,7 +39,8 @@ export function visual(it, { decorative } = {}) {
   if (url) return h('img', { class: 'piece-img' + (it.cut === false ? ' raw' : ''), src: url, alt: decorative ? '' : it.name || it.sub, draggable: false });
   const ref = refUrl(it);
   if (ref) return h('img', { class: 'piece-img refshot', src: ref, alt: decorative ? '' : `Shop photo of ${it.name || it.sub}`, draggable: false });
-  return h('span', { class: 'piece-svg', html: garmentSvg(it.sub, it.color) });
+  // No photo yet: an honest empty space, never a drawing standing in for the real thing.
+  return h('span', { class: 'nophoto', 'aria-hidden': 'true' });
 }
 
 export function toast(msg) {

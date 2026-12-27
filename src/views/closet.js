@@ -240,7 +240,7 @@ export function addSheet() {
     !pending && h('p', { class: 'fine' }, 'Choose the order-list file you were sent. Each piece gets one question: do you still own it?'), file,
     hasSample ? h('hr', { class: 'rule' }) : null,
     hasSample ? h('div', { class: 'row between' }, h('span', { class: 'fine' }, S.settings.hideSample ? 'The example pieces are hidden.' : 'Pieces marked “Example” are not yours.'),
-      h('button', { class: 'link', onclick: () => { S.settings = saveSettings({ hideSample: !S.settings.hideSample }); s.close(); render(); toast(S.settings.hideSample ? 'Examples hidden. Bring them back here any time.' : 'Examples are back.'); } }, S.settings.hideSample ? 'Show the examples' : 'Hide the examples')) : null));
+      h('button', { class: 'link', onclick: () => { S.settings = saveSettings({ hideSample: !S.settings.hideSample, sampleChoice: true }); s.close(); render(); toast(S.settings.hideSample ? 'Examples hidden. Bring them back here any time.' : 'Examples are back.'); } }, S.settings.hideSample ? 'Show the examples' : 'Hide the examples')) : null));
 }
 
 // ---- Letting go ----------------------------------------------------------------

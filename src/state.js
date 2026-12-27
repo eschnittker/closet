@@ -20,6 +20,8 @@ export async function reload() {
   S.items = await allItems();
   S.logs = Object.fromEntries((await allLogs()).map((l) => [l.date, l]));
   S.settings = settings();
+  // Examples are only for an empty closet. Unless you chose otherwise, they hide once a piece of your own exists.
+  if (!S.settings.sampleChoice && !S.settings.hideSample && S.items.some((i) => i.sample) && S.items.some((i) => !i.sample && !i.pending)) S.settings = saveSettings({ hideSample: true });
 }
 
 export async function refreshContext() {

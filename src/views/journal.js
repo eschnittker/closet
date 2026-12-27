@@ -2,7 +2,6 @@
 import { h, board, visual, wordmark, icon } from '../ui.js';
 import { S, render, go, live, resolve, verdictDay, setVerdict, confirmWear, clearPlan } from '../state.js';
 import { gaps, insights, nameOf, catOf, lookName } from '../engine.js';
-import { garmentSvg } from '../garments.js';
 import { iso } from '../context.js';
 import { showItem } from './closet.js';
 
@@ -66,7 +65,7 @@ export function journalView() {
     h('div', {},
       h('button', { class: 'navrow', onclick: () => go('looks') }, h('div', {}, h('b', {}, 'Bring a piece back'), h('span', { class: 'm' }, 'One underworn piece, up to three looks')), icon('next')),
       missing.length ? h('details', {}, h('summary', { class: 'navrow' }, h('div', {}, h('b', {}, 'Pieces to check at home'), h('span', { class: 'm' }, `${missing.length} common staples with no photo here yet. You may well own them: a missing photo is not a gap.`)), icon('next')),
-        ...missing.slice(0, 8).map((m) => h('div', { class: 'gap' }, h('span', { class: 'ghost', html: garmentSvg(m.sub, m.color) }),
+        ...missing.slice(0, 8).map((m) => h('div', { class: 'gap' },
           h('div', {}, h('b', {}, m.name), h('p', { class: 'fine' }, 'If you own one, photograph it.' + (m.unlocks ? ` It would pair with ${m.unlocks} piece${m.unlocks === 1 ? '' : 's'} already here.` : '')))))) : null,
       ins.notes.length ? h('div', { class: 'panel' }, h('p', { class: 'label' }, 'The honest read'), ...ins.notes.map((n) => h('p', { class: 'sub' }, n))) : null));
 }
