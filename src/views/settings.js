@@ -1,4 +1,4 @@
-import { h, toast, icon } from '../ui.js';
+import { h, toast, icon, put } from '../ui.js';
 import { S, render, reload, refreshContext, go } from '../state.js';
 import { saveSettings, exportAll, importAll } from '../store.js';
 import { geocode, iso, cyclePhase } from '../context.js';
@@ -15,11 +15,11 @@ export function settingsView() {
   const city = h('input', { class: 'field', placeholder: 'City or ZIP', value: '' });
   const search = async () => {
     if (!city.value.trim()) return;
-    results.replaceChildren(h('p', { class: 'fine' }, 'Searching'));
+    put(results, h('p', { class: 'fine' }, 'Searching'));
     try {
       const r = await geocode(city.value.trim());
-      results.replaceChildren(...(r.length ? r.map((p) => h('button', { class: 'chip', onclick: () => set({ loc: p }, true) }, p.name)) : [h('p', { class: 'fine' }, 'No match. Try the nearest larger city.')]));
-    } catch { results.replaceChildren(h('p', { class: 'fine warn' }, 'Could not search right now.')); }
+      put(results, ...(r.length ? r.map((p) => h('button', { class: 'chip', onclick: () => set({ loc: p }, true) }, p.name)) : [h('p', { class: 'fine' }, 'No match. Try the nearest larger city.')]));
+    } catch { put(results, h('p', { class: 'fine warn' }, 'Could not search right now.')); }
   };
   const here = () => navigator.geolocation.getCurrentPosition(
     (p) => set({ loc: { name: 'Current location', lat: +p.coords.latitude.toFixed(3), lon: +p.coords.longitude.toFixed(3) } }, true),
@@ -83,6 +83,6 @@ export function settingsView() {
 
     h('div', { class: 'panel' }, h('h2', {}, 'About'),
       h('div', { class: 'row between' }, h('span', { class: 'mono', id: 'build' }, build),
-        h('button', { class: 'link', onclick: async (e) => { try { await navigator.clipboard.writeText(build); e.currentTarget.textContent = 'Copied'; } catch { toast(build); } } }, 'Copy')),
+        h('button', { class: 'link', onclick: async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(build); b.textContent = 'Copied'; } catch { toast(build); } } }, 'Copy')),
       h('p', { class: 'fine' }, 'This line identifies the version only. It contains nothing about your closet.')));
 }

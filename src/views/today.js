@@ -1,6 +1,6 @@
 // Tomorrow (or Today in the morning): the outfit first, then just enough context to decide.
 import { h, board, toast, sheet, visual, wordmark, icon, radios } from '../ui.js';
-import { S, render, go, live, dayContext, reload, setDayPref, savePlan, setPlan, confirmWear, resolve, idsOf } from '../state.js';
+import { S, render, go, live, dayContext, reload, setDayPref, savePlan, setPlan, confirmWear, resolve, idsOf, planOk, verdictDay, setVerdict } from '../state.js';
 import { suggest, buildOutfit, alternatives, lookName, lessonAbout, OCCASIONS, nameOf } from '../engine.js';
 import { describeCode, toUnit } from '../context.js';
 import { saveSettings } from '../store.js';
@@ -130,7 +130,8 @@ export function todayView() {
   // Which look is on screen, in order of precedence: what was worn; an exact look being previewed
   // (from Looks, or an edit of the saved plan); the saved plan; otherwise up to three suggestions.
   const exact = (slots) => buildOutfit(S.items, ctx, { locked: slots, strict: true, seed: ctx.date }) || { slots, items: Object.values(slots), context: [] };
-  const plan = log?.plan && complete(resolve(log.plan.slots)) ? log.plan : null;
+  const stale = log?.plan && !planOk(log.plan.slots);
+  const plan = log?.plan && !stale && complete(resolve(log.plan.slots)) ? log.plan : null;
   const worn = log?.worn && complete(resolve(log.worn)) ? resolve(log.worn) : null;
   const pv = S.preview && S.preview.date === ctx.date && complete(resolve(S.preview.slots)) ? S.preview : null;
   let mode, outfit, looks = [], idx = 0, name;
@@ -172,13 +173,20 @@ export function todayView() {
     return h('section', { class: 'bedside-view', onclick: (e) => { if (!e.target.closest('button')) setBedside(false); } },
       h('span', { class: 'bed-clock' }, new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })),
       h('p', { class: 'sub' }, `${isTomorrow ? 'Tomorrow' : 'Today'} · ${name}${wx ? ` · ${toUnit(wx.feels, u)}° ${wd.text.toLowerCase()}` : ''}`),
-      stage, h('p', { class: 'fine' }, 'Tap anywhere to leave bedside mode'));
+      stage, h('button', { class: 'btn auto small', onclick: () => setBedside(false) }, 'Leave bedside mode'));
   }
 
   const pager = mode === 'browse' && looks.length > 1 && h('div', { class: 'pager' },
     h('button', { class: 'icon-btn', 'aria-label': 'Previous look', disabled: idx === 0, onclick: () => { S.look.idx = idx - 1; render(); } }, icon('back')),
     h('span', { class: 'count', 'aria-live': 'polite' }, `${idx + 1} / ${looks.length}`),
     h('button', { class: 'icon-btn', 'aria-label': 'Next look', disabled: idx >= looks.length - 1, onclick: () => { S.look.idx = idx + 1; render(); } }, icon('next')));
+  // Swipe left or right across the outfit to move between looks.
+  if (mode === 'browse' && looks.length > 1) { let x0 = null; stage.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true }); stage.addEventListener('touchend', (e) => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) < 60) return; const n = idx + (dx < 0 ? 1 : -1); if (n >= 0 && n < looks.length) { S.look.idx = n; render(); } }, { passive: true }); }
+  // One-tap verdict for the last look she wore, right where she lands.
+  const vd = verdictDay();
+  const ask = vd && !vd.verdict && vd.date !== ctx.date ? h('div', { class: 'banner verdict' }, h('b', {}, `Would you wear ${vd.plan?.name ? `“${vd.plan.name}”` : 'yesterday’s look'} again?`),
+    h('div', { class: 'chips' }, ...[['yes', 'Absolutely'], ['changes', 'With changes'], ['changed', 'I changed']].map(([k, l]) => h('button', { class: 'chip', onclick: async () => { await setVerdict(vd.date, k); render(); toast('Noted. Add a reason in Journal if you like.'); } }, l)))) : null;
+  const staleNote = stale ? h('p', { class: 'fine warn' }, 'A piece in your saved look is in the hamper or the bag, so here are fresh ideas.') : null;
   const hint = canSwap && !S.settings.swapped ? h('p', { class: 'fine hint' }, 'Tap any piece to swap it') : null;
 
   // One weather note for the day, near the forecast, instead of the same warning on every look.
@@ -229,5 +237,5 @@ export function todayView() {
       h('span', { class: 'row', style: { gap: '4px' } },
         canSwap ? h('button', { class: 'link quiet', onclick: () => swapList(ctx, outfit, onSwap) }, 'Swap a piece') : null,
         h('button', { class: 'icon-btn', 'aria-label': 'Bedside mode', onclick: () => setBedside(!S.bedside) }, icon('moon')))));
-  return h('section', { class: 'tmr' }, head, dayTabs, cold, h('div', { class: 'spread' }, h('div', { class: 'stack' }, stage, pager, hint), side));
+  return h('section', { class: 'tmr' }, head, dayTabs, ask, staleNote, cold, h('div', { class: 'spread' }, h('div', { class: 'stack' }, stage, pager, hint), side));
 }

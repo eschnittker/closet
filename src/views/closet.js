@@ -1,5 +1,5 @@
 // Shop the closet: a catalogue of things that are already paid for.
-import { h, visual, sheet, seg, toast, wordmark, icon } from '../ui.js';
+import { h, visual, sheet, seg, toast, wordmark, icon, put } from '../ui.js';
 import { S, render, reload, go, fiberOpts } from '../state.js';
 import { TYPES, CATS, catOf, nameOf } from '../engine.js';
 import { colorFamily, PALETTE } from '../color.js';
@@ -59,6 +59,14 @@ export function tagQueue(queue) {
   next();
 }
 
+// "Wide-leg jeans" is jeans. Longest, most specific words first.
+const GUESS = [['cardigan', /cardigan/], ['blazer', /blazer/], ['coat', /\b(coat|parka|puffer|trench)\b/], ['jacket', /jacket|anorak|shacket|vest\b/], ['dress', /dress|gown|jumpsuit|romper/], ['skirt', /skirt|skort/],
+  ['jeans', /jean|denim|overall/], ['leggings', /legging|jogger|sweatpant|tights/], ['shorts', /shorts?\b/], ['trousers', /trouser|pant|chino|slack/], ['sweater', /sweater|jumper|knit|hoodie|sweatshirt|pullover|crew\b/],
+  ['shirt', /shirt(?!.*t-?shirt)|blouse|button[- ]?up|oxford/], ['tank', /tank|cami|bra\b|bralette|halter|bodysuit/], ['tee', /\btee\b|t-?shirt|long sleeve|top\b/],
+  ['boots', /boot/], ['sneakers', /sneaker|trainer|runner|dasher/], ['sandals', /sandal|slide|flip/], ['heels', /heel|pump/], ['flats', /flat|loafer|slipper|scuff|mule|clog/],
+  ['tote', /tote/], ['crossbody', /bag|satchel|purse|crossbody|clutch/], ['scarf', /scarf|bandana/], ['belt', /belt/], ['hat', /\b(hat|cap|beanie)\b/], ['jewelry', /necklace|earring|hoops?|bracelet|ring\b/]];
+export const guessType = (name) => { const n = (name || '').toLowerCase(); if (/t-?shirt|\btee\b/.test(n)) return 'tee'; return (GUESS.find(([, re]) => re.test(n)) || [])[0] || null; };
+
 function typePicker(it, onpick) {
   const grid = h('div', { class: 'types' });
   for (const [cat, label] of CATS) {
@@ -77,19 +85,21 @@ function typePicker(it, onpick) {
 export function editItem(it, { isNew, remaining = 0, onDone, onLater } = {}) {
   const draft = { ...it };
   let picked = !isNew;
+  // If the name already says what it is, do not make her pick it from 25 tiles.
+  if (isNew && it.unsorted !== true || (isNew && draft.name)) { const g = guessType(draft.name); if (g && (draft.sub === 'tee' || !draft.sub)) { const t = TYPES[g]; Object.assign(draft, { sub: g, cat: t.cat, warmth: t.w ?? 2, formality: t.f ?? 2, comfort: t.c ?? 2 }); delete draft.draft; picked = true; } }
   const preview = h('div', { class: 'preview' }, visual(draft));
-  const repaint = () => { if (!draft.img) preview.replaceChildren(visual(draft)); };
+  const repaint = () => { if (!draft.img) put(preview, visual(draft)); };
   const text = (key, ph, extra = {}) => h('input', { class: 'field', placeholder: ph, value: draft[key] ?? '', oninput: (e) => { draft[key] = extra.type === 'number' ? (e.target.value === '' ? null : +e.target.value) : e.target.value; }, ...extra });
   const fam = h('span', { class: 'muted' }, colorFamily(draft.color));
   const setColor = (hex, label) => { draft.color = hex; color.value = hex; fam.textContent = label || colorFamily(hex); swatches.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); swatches.querySelector(`[data-hex="${hex}"]`)?.classList.add('on'); repaint(); };
   const color = h('input', { type: 'color', value: draft.color, 'aria-label': 'Custom colour', oninput: (e) => setColor(e.target.value) });
   const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Colour' }, ...PALETTE.map(([label, hex]) => h('button', { type: 'button', class: draft.color.toLowerCase() === hex ? 'on' : '', 'data-hex': hex, title: label, 'aria-label': label, style: { background: hex }, onclick: () => setColor(hex, label.toLowerCase()) })));
   const dials = h('div', { class: 'stack' });
-  const paintDials = () => dials.replaceChildren(
-    h('label', { class: 'f' }, 'Warmth', seg([[1, 'Light'], [2, 'Mid'], [3, 'Warm']], draft.warmth, (v) => { draft.warmth = v; })),
-    h('label', { class: 'f' }, 'Dressiness', seg([[1, 'Casual'], [2, 'Smart'], [3, 'Dressy']], draft.formality, (v) => { draft.formality = v; })),
-    h('label', { class: 'f' }, 'Feel', seg([[1, 'Structured'], [2, 'Easy'], [3, 'Soft']], draft.comfort, (v) => { draft.comfort = v; })),
-    ['bottom', 'dress'].includes(draft.cat) && h('label', { class: 'f' }, 'Waistband', seg([[undefined, 'Not sure yet'], ['easy', 'Easy'], ['structured', 'Structured']], draft.waist, (v) => { draft.waist = v; })),
+  const paintDials = () => put(dials, 
+    h('div', { class: 'f' }, 'Warmth', seg([[1, 'Light'], [2, 'Mid'], [3, 'Warm']], draft.warmth, (v) => { draft.warmth = v; })),
+    h('div', { class: 'f' }, 'Dressiness', seg([[1, 'Casual'], [2, 'Smart'], [3, 'Dressy']], draft.formality, (v) => { draft.formality = v; })),
+    h('div', { class: 'f' }, 'Feel', seg([[1, 'Structured'], [2, 'Easy'], [3, 'Soft']], draft.comfort, (v) => { draft.comfort = v; })),
+    ['bottom', 'dress'].includes(draft.cat) && h('div', { class: 'f' }, 'Waistband', seg([[undefined, 'Not sure yet'], ['easy', 'Easy'], ['structured', 'Structured']], draft.waist, (v) => { draft.waist = v; })),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!draft.active, onchange: (e) => { draft.active = e.target.checked; } }), 'Activewear'));
   paintDials();
   const types = typePicker(draft, (sub) => {
@@ -128,8 +138,8 @@ export function editItem(it, { isNew, remaining = 0, onDone, onLater } = {}) {
     h('div', { class: 'row', style: { flexWrap: 'nowrap', alignItems: 'flex-start' } }, preview,
       h('div', { class: 'stack', style: { flex: 1, minWidth: 0 } }, text('name', 'Name, e.g. Gingham dress'), text('source', 'Brand'), h('div', { class: 'row' }, color, fam))),
     h('div', { class: 'stack', style: { gap: '6px' } }, h('p', { class: 'label' }, 'Colour'), swatches),
-    isNew ? types : h('details', {}, h('summary', { class: 'link' }, 'Change type'), types),
-    dials,
+    isNew && !picked ? types : h('details', {}, h('summary', { class: 'link' }, isNew ? `It is a ${TYPES[draft.sub].label.toLowerCase()} · change` : 'Change type'), types),
+    isNew ? h('details', {}, h('summary', { class: 'link' }, 'Warmth, dressiness and feel'), h('div', { style: { paddingTop: '8px' } }, dials)) : dials,
     h('details', { open: (!isNew && !!(draft.fiber || draft.price || draft.note || draft.print)) || S.filter === 'fabrics' }, h('summary', { class: 'link' }, 'Fabric, print, price, links and a note'),
       h('div', { class: 'stack', style: { paddingTop: '8px' } },
         h('label', { class: 'f' }, 'Print or pattern, if any', text('print', 'e.g. gingham, stripe, floral')),
@@ -141,7 +151,7 @@ export function editItem(it, { isNew, remaining = 0, onDone, onLater } = {}) {
     isNew && h('div', { class: 'row between' },
       onLater ? h('button', { class: 'link quiet', onclick: () => { s.close(); onLater(); } }, 'Finish later') : h('span'),
       h('button', { class: 'link quiet', onclick: async () => { if (it.unsorted) await delItem(it.id); s.close(); onDone?.(); } }, it.unsorted ? 'Discard this photo' : 'Skip this one')),
-    save,
+    h('div', { class: 'cta' }, save),
     !isNew && h('div', { class: 'row between' },
       h('button', { class: 'link', onclick: () => { s.close(); startAdd(it); } }, it.img ? 'Retake photo' : 'Add photo'),
       h('button', { class: 'link danger', onclick: async (e) => { if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = 'Tap again to remove'; return; } await delItem(it.id); s.close(); await reload(); render(); } }, 'Remove from closet')));
@@ -155,7 +165,7 @@ export function showItem(it) {
   const set = async (patch) => { Object.assign(it, patch); await putItem(it); await reload(); render(); };
   const hero = h('span', { class: 'hero-img' }, visual(it));
   let worn = false;
-  const flip = it.img && it.ref ? h('button', { class: 'link flip', onclick: (e) => { worn = !worn; hero.replaceChildren(worn ? h('img', { class: 'piece-img refshot', src: refUrl(it), alt: `${display(it)} as the shop shows it worn` }) : visual(it)); hero.parentElement.classList.toggle('showing-worn', worn); e.currentTarget.textContent = worn ? 'See the flat lay' : 'See it worn'; } }, 'See it worn') : null;
+  const flip = it.img && it.ref ? h('button', { class: 'link flip', onclick: (e) => { worn = !worn; put(hero, worn ? h('img', { class: 'piece-img refshot', src: refUrl(it), alt: `${display(it)} as the shop shows it worn` }) : visual(it)); hero.parentElement.classList.toggle('showing-worn', worn); e.currentTarget.textContent = worn ? 'See the flat lay' : 'See it worn'; } }, 'See it worn') : null;
   const s0 = { close: () => s.close() };
   const s = sheet(h('div', { class: 'detail' },
     h('span', { class: 'tile tall' }, hero,
@@ -178,7 +188,7 @@ export function showItem(it) {
     it.note && h('p', { class: 'quote' }, `“${it.note}”`),
     (it.affiliate || it.link) && h('div', { class: 'row between linkrow' },
       h('a', { class: 'link', href: it.affiliate || it.link, target: '_blank', rel: 'noopener' }, it.affiliate ? 'Your link for this piece' : 'Product page', icon('next')),
-      h('button', { class: 'link quiet', onclick: async (e) => { try { await navigator.clipboard.writeText(it.affiliate || it.link); e.currentTarget.textContent = 'Copied'; } catch { toast(it.affiliate || it.link); } } }, 'Copy link')),
+      h('button', { class: 'link quiet', onclick: async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(it.affiliate || it.link); b.textContent = 'Copied'; } catch { toast(it.affiliate || it.link); } } }, 'Copy link')),
     it.hamper && h('p', { class: 'fine' }, 'In the hamper, so it is left out of looks.'),
     it.photoFrom === 'ai' && h('p', { class: 'fine' }, 'This flat lay was generated from the shop’s photo, so small details may differ from your piece. Replace it with your own photo whenever you like.'),
     needsPhoto(it) && it.ref && h('p', { class: 'fine' }, 'This is the shop’s photo, worn by a model. It helps you recognise the piece, but looks need a photo of the piece on its own.' + (it.refNote ? ' ' + it.refNote : '')),
@@ -228,23 +238,24 @@ function reviewInbox() {
   const card = h('div', { class: 'review' });
   const s = sheet(card);
   let last = null;
-  const undo = async () => { const back = { ...last.it, pending: true }; await putItem(back); queue.unshift(back); last = null; show(); };
+  const undo = async () => { S.settings = saveSettings({ dismissed: (S.settings.dismissed || []).filter((x) => x !== last.it.id) }); const back = { ...last.it, pending: true }; await putItem(back); queue.unshift(back); last = null; show(); };
   const show = () => {
     const it = queue[0];
     if (!it) {
       if (!last) { s.close(); reload().then(render); return toast('All reviewed.'); }
-      card.replaceChildren(h('h2', { class: 'title sm' }, 'All reviewed'), h('button', { class: 'link', onclick: undo }, `Undo “${last.word}” for ${display(last.it)}`),
+      put(card, h('h2', { class: 'title sm' }, 'All reviewed'), h('button', { class: 'link', onclick: undo }, `Undo “${last.word}” for ${display(last.it)}`),
         h('button', { class: 'btn primary', onclick: () => { s.close(); reload().then(render); } }, 'Done'));
       return reload().then(render);
     }
-    const decide = async (keep, word) => { queue.shift(); last = { it: { ...it }, word }; if (keep === true) { it.pending = false; await putItem(it); } else if (keep === false) await delItem(it.id); show(); };
-    card.replaceChildren(
+    const decide = async (keep, word) => { queue.shift(); last = { it: { ...it }, word }; if (keep === true) { it.pending = false; await putItem(it); } else if (keep === false) { await delItem(it.id); S.settings = saveSettings({ dismissed: [...new Set([...(S.settings.dismissed || []), it.id])] }); } show(); };
+    put(card, 
       h('p', { class: 'eyebrow' }, `From your inbox · ${queue.length} left`),
       h('span', { class: 'tile tall' }, visual(it)),
       h('h2', { class: 'title sm' }, display(it)),
       h('p', { class: 'sub' }, [it.source, it.bought, it.price != null && money(it.price), it.refunded ? 'a refund email was found' : it.maybeReturned && 'may have been returned'].filter(Boolean).join(' · ')),
       it.ref && h('p', { class: 'fine' }, 'Shop photo, to help you recognise it.' + (it.refNote ? ' ' + it.refNote : '')),
       h('button', { class: 'btn primary', onclick: () => decide(true, 'Still own it') }, 'Still own it'),
+      queue.length > 3 && h('button', { class: 'link', onclick: async (e) => { const b = e.currentTarget; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = `Tap again to keep all ${queue.length}`; return; } for (const x of queue) { x.pending = false; await putItem(x); } queue.length = 0; last = null; show(); } }, `I still own all ${queue.length}`),
       h('div', { class: 'grid2', style: { width: '100%' } },
         h('button', { class: 'btn small', onclick: () => decide(false, 'Returned') }, 'Returned'),
         h('button', { class: 'btn small', onclick: () => decide(false, 'A gift') }, 'It was a gift')),
@@ -269,7 +280,7 @@ export function receiptSheet() {
     try {
       const { readReceipt, parseReceipt } = await import('../receipt.js');
       found = parseReceipt(await readReceipt(file, (p) => { status.textContent = 'Reading'; bar.firstChild.style.width = `${Math.round(p * 100)}%`; }));
-    } catch (e) { console.error(e); box.replaceChildren(h('h2', { class: 'title sm' }, 'That did not work'), h('p', { class: 'sub' }, 'The receipt reader could not load. Check your connection and try again, or add the piece with a photo.')); return; }
+    } catch (e) { console.error(e); put(box, h('h2', { class: 'title sm' }, 'That did not work'), h('p', { class: 'sub' }, 'The receipt reader could not load. Check your connection and try again, or add the piece with a photo.')); return; }
     const store = h('input', { class: 'field', value: found.store, placeholder: 'Shop' });
     const date = h('input', { class: 'field', type: 'date', value: found.date });
     const rows = found.lines.map((l) => ({ ...l, on: true }));
@@ -289,7 +300,7 @@ export function receiptSheet() {
       const drafts = rows.filter((r) => r.on && r.name.trim()).map((r) => newItem('tee', { name: r.name.trim(), price: r.price ?? undefined, source: src, bought: when, draft: true }));
       s.close(); tagQueue(drafts);
     };
-    box.replaceChildren(h('h2', { class: 'title sm' }, rows.length ? 'Which of these are clothes?' : 'No priced lines found'),
+    put(box, h('h2', { class: 'title sm' }, rows.length ? 'Which of these are clothes?' : 'No priced lines found'),
       h('p', { class: 'sub' }, rows.length ? 'Untick anything that is not a piece for your closet, and fix any name or price the reader got wrong.' : 'Receipt print is hard to read. Add the piece by hand below, or try again in brighter, flatter light.'),
       h('div', { class: 'grid2' }, h('label', { class: 'f' }, 'Shop', store), h('label', { class: 'f' }, 'Date', date)),
       list,
@@ -318,7 +329,7 @@ export function linkSheet(target) {
     const finish = async () => { s.close(); if (target) { await putItem(target); await reload(); render(); return showItem(target); } editItem(draft, { isNew: true, onDone: async () => { await reload(); render(); toast('Added, with its product link.'); } }); };
     const head = [h('h2', { class: 'title sm' }, found.name || 'Link saved'), h('p', { class: 'sub' }, [found.brand, found.colorName, found.listPrice && `listed at $${found.listPrice.toFixed(2).replace(/\.00$/, '')} today`].filter(Boolean).join(' · '))];
     if (!found.images.length) {
-      box.replaceChildren(...head,
+      put(box, ...head,
         h('p', { class: 'fine' }, found.via === 'address' ? 'The page could not be read just now, so the name comes from the link itself. The link is kept; you can fix the name and add a photo next.' : 'The page did not offer a photo. The link is kept; add your own photo whenever you like.'),
         h('button', { class: 'btn primary', onclick: finish }, 'Continue'));
       return;
@@ -336,7 +347,7 @@ export function linkSheet(target) {
       if (alone) { try { const r = await processPhoto(photo); Object.assign(draft, { img: r.blob, cut: r.cut, color: r.color, photoFrom: 'retailer' }); } catch { draft.ref = await shrink(photo); } } else draft.ref = await shrink(photo);
       finish();
     };
-    box.replaceChildren(...head,
+    put(box, ...head,
       h('span', { class: 'tile tall', style: { padding: '8px' } }, big),
       found.images.length > 1 ? h('p', { class: 'label' }, 'Tap the photo that shows the piece best') : null, found.images.length > 1 ? strip : null,
       h('p', { class: 'label' }, 'Does that photo show the piece on its own?'),
@@ -409,10 +420,10 @@ function bagSheet() {
       h('div', {}, h('b', {}, display(it)), h('span', { class: 'fine' }, [it.source, it.price && money(it.price)].filter(Boolean).join(' · ')),
         h('div', { class: 'row' },
           h('button', { class: 'link', onclick: async () => { it.gone = new Date().toISOString().slice(0, 10); await putItem(it); await reload(); paint(); render(); } }, it.out === 'sell' ? 'Sold' : 'Donated'),
-          it.out === 'sell' && h('button', { class: 'link quiet', onclick: async (e) => { try { await navigator.clipboard.writeText(listing(it)); e.currentTarget.textContent = 'Copied'; } catch { toast('Copy is not available here.'); } } }, 'Copy listing text'),
+          it.out === 'sell' && h('button', { class: 'link quiet', onclick: async (e) => { const b = e.currentTarget; try { await navigator.clipboard.writeText(listing(it)); b.textContent = 'Copied'; } catch { toast('Copy is not available here.'); } } }, 'Copy listing text'),
           h('button', { class: 'link quiet', onclick: async () => { it.out = null; await putItem(it); await reload(); paint(); render(); toast('Back in your closet.'); } }, 'Put back'))));
-    const pile = (out, title, hint) => { const l = bag.filter((i) => i.out === out); return l.length ? [h('p', { class: 'label' }, `${title} · ${l.length}`), h('p', { class: 'fine' }, hint), ...l.map(row)] : []; };
-    box.replaceChildren(h('h2', { class: 'title sm' }, 'The bag'),
+    const pile = (out, title, hint) => { const l = bag.filter((i) => i.out === out); return l.length ? [h('div', { class: 'row between' }, h('p', { class: 'label' }, `${title} · ${l.length}`), l.length > 1 && h('button', { class: 'link', onclick: async () => { for (const i of l) { i.gone = new Date().toISOString().slice(0, 10); await putItem(i); } await reload(); paint(); render(); } }, out === 'sell' ? 'All sold' : 'All donated')), h('p', { class: 'fine' }, hint), ...l.map(row)] : []; };
+    put(box, h('h2', { class: 'title sm' }, 'The bag'),
       ...pile('donate', 'To donate', 'Tick each off once it has left the house.'),
       ...pile('sell', 'To sell', 'Copy the listing text into Vinted, Depop or wherever you sell.'));
   };
@@ -445,7 +456,9 @@ export function closetView() {
     .sort((a, b) => needsPhoto(a) - needsPhoto(b) || CATS.findIndex(([c]) => c === catOf(a)) - CATS.findIndex(([c]) => c === catOf(b)) || b.created - a.created);
   const todo = items.filter(needsPhoto).length;
   return h('section', {},
-    h('div', { class: 'top' }, wordmark(), h('button', { class: 'icon-btn', 'aria-label': 'Add your own pieces', onclick: addSheet }, icon('plus'))),
+    h('div', { class: 'top' }, wordmark(), h('span', { class: 'row', style: { gap: '2px', flexWrap: 'nowrap' } },
+      items.length ? h('button', { class: 'link quiet', style: { padding: '0 8px' }, 'aria-pressed': String(!!sel), onclick: () => { S.select = sel ? null : new Set(); render(); } }, sel ? 'Done' : 'Select') : null,
+      h('button', { class: 'icon-btn', 'aria-label': 'Add your own pieces', onclick: addSheet }, icon('plus')))),
     h('div', { class: 'row between' }, h('h1', { class: 'title' }, 'My closet'), onlySample || hiddenSample
       ? h('button', { class: 'link', onclick: addSheet }, onlySample ? 'Sample closet · Add your own' : `${items.length} piece${items.length === 1 ? '' : 's'} · Add`)
       : h('span', { class: 'sub' }, `${items.length} piece${items.length === 1 ? '' : 's'}`)),
@@ -458,15 +471,16 @@ export function closetView() {
     hamper.length ? h('div', { class: 'banner' }, h('div', { class: 'row between' }, h('b', {}, `${hamper.length} in the hamper`),
       h('button', { class: 'link', onclick: async () => { for (const i of hamper) { i.hamper = false; await putItem(i); } await reload(); render(); toast('Fresh out of the laundry.'); } }, 'All clean'))) : null,
     h('div', { class: 'tabs' }, ...GROUPS.map(([g, l]) => h('button', { class: S.filter === g ? 'on' : '', onclick: () => { S.filter = g; render(); } }, l)),
-      items.length ? h('button', { class: 'selbtn', onclick: () => { S.select = sel ? null : new Set(); render(); } }, sel ? 'Done' : 'Select') : null),
+    ),
+    items.length > 8 ? h('input', { class: 'field search', type: 'search', placeholder: 'Search by name, brand or colour', 'aria-label': 'Search my closet', value: S.q || '', oninput: (e) => { S.q = e.target.value; const q = S.q.trim().toLowerCase(); document.querySelectorAll('.grid .card').forEach((c) => { c.hidden = !!q && !c.dataset.text.includes(q); }); } }) : null,
     sel ? h('p', { class: 'fine' }, 'Tap the pieces you are done with, then choose what happens to them.') : null,
     fab ? h('div', { class: 'stack', style: { gap: '8px' } },
       h('div', { class: 'chips' }, ...[['over', `${opts.threshold}%+ ${opts.countRegenerated ? 'non-natural' : 'synthetic'}`], ['need', 'Label needed'], ['done', 'Reviewed']].map(([k, l]) => h('button', { class: 'chip' + (fabList === k ? ' on' : ''), 'aria-pressed': String(fabList === k), onclick: () => { S.fabricList = k; render(); } }, `${l} · ${garments.filter(FABRIC_LISTS[k]).length}`))),
       h('p', { class: 'fine' }, fabList === 'over' ? 'Counted from the main fabric only, never averaged with a lining. Nothing is moved for you: open a piece to decide.' : fabList === 'need' ? 'No composition yet, or one that does not add up. Open a piece and type or scan its care label.' : 'Pieces you have already decided about. Open one to change your mind.')) : null,
     todo && !fab ? h('p', { class: 'fine' }, `${todo} waiting for a photo${S.settings.photosOnly ? ', and left out of looks until then' : ''}. Tap one to photograph it.`) : null,
     shown.length
-      ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card' + (sel?.has(it.id) ? ' picked' : ''), 'aria-pressed': sel ? String(sel.has(it.id)) : null, onclick: () => { if (sel) { sel.has(it.id) ? sel.delete(it.id) : sel.add(it.id); return render(); } needsPhoto(it) && !it.ref && !it.link ? startAdd(it) : showItem(it); } },
-        h('span', { class: 'tile' + (needsPhoto(it) ? (it.ref ? ' hasref' : ' todo') : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), sel?.has(it.id) && h('span', { class: 'tick' }, icon('check')), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo'), !it.hamper && it.photoFrom === 'ai' && h('i', { class: 'tag r' }, 'AI flat lay')),
+      ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card' + (sel?.has(it.id) ? ' picked' : ''), 'data-text': [display(it), it.source, it.colorName, colorFamily(it.color), TYPES[it.sub]?.label].filter(Boolean).join(' ').toLowerCase(), hidden: !!(S.q || '').trim() && ![display(it), it.source, it.colorName].filter(Boolean).join(' ').toLowerCase().includes(S.q.trim().toLowerCase()), 'aria-pressed': sel ? String(sel.has(it.id)) : null, onclick: () => { if (sel) { sel.has(it.id) ? sel.delete(it.id) : sel.add(it.id); return render(); } showItem(it); } },
+        h('span', { class: 'tile' + (needsPhoto(it) ? (it.ref ? ' hasref' : ' todo') : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), sel?.has(it.id) && h('span', { class: 'tick' }, icon('check')), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper')),
         h('b', {}, display(it)), it.sample && h('span', { class: 'eg' }, 'Example'), h('span', { class: 'm' }, fab ? (it.fabricDecision ? `${DECISIONS[it.fabricDecision.choice][0]} · ` : '') + (fiberSummary(it.fiber, opts) || 'No label yet') : [it.source, it.colorName].filter(Boolean).join(' · ') || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
       : fab ? h('p', { class: 'sub' }, fabList === 'over' ? `Nothing at your ${opts.threshold}% threshold is waiting for a decision.` : fabList === 'need' ? 'Every garment has a readable composition.' : 'No decisions recorded yet.')
         : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: addSheet }, icon('plus'), 'Add your own')),

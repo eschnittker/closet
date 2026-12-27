@@ -72,7 +72,11 @@ export async function importAll(file) {
   const data = JSON.parse(await file.text());
   if (data.v !== 1 || !Array.isArray(data.items)) throw new Error('That does not look like a closet backup.');
   const have = Object.fromEntries((await allItems()).map((i) => [i.id, i]));
+  const gone = new Set(settings().dismissed || []);
   for (const i of data.items) {
+    // Skip rows that are not pieces, and anything she already said was returned or a gift.
+    if (!i || typeof i !== 'object' || !i.id || !i.sub || gone.has(i.id)) continue;
+    i.color ||= '#9a9186'; i.wears = Array.isArray(i.wears) ? i.wears : [];
     if (i.img) i.img = await (await fetch(i.img)).blob();
     if (i.ref) i.ref = await (await fetch(i.ref)).blob();
     if (i.label) i.label = await (await fetch(i.label)).blob();

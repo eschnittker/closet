@@ -1,10 +1,12 @@
 // The journal: what was actually worn, and what that says about the wardrobe.
-import { h, board, visual, wordmark, icon } from '../ui.js';
+import { toast, h, board, visual, wordmark, icon } from '../ui.js';
 import { S, render, go, live, resolve, verdictDay, setVerdict, confirmWear, clearPlan, fiberOpts } from '../state.js';
 import { fiberStatus } from '../fiber.js';
 import { gaps, insights, nameOf, catOf, lookName } from '../engine.js';
 import { iso } from '../context.js';
 import { showItem } from './closet.js';
+import { putItem } from '../store.js';
+import { reload } from '../state.js';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const VERDICTS = { yes: ['Absolutely', 'Worth repeating.'], changes: ['With a few changes', 'Keep the idea. Try one swap next time.'], changed: ['I changed at 11 a.m.', 'A short wear still tells you something.'] };
@@ -26,6 +28,7 @@ function verdictCard(l) {
       h('div', {}, h('h2', { class: 'title sm' }, VERDICTS[l.verdict][0]), h('p', { class: 'sub' }, VERDICTS[l.verdict][1])),
       h('p', { class: 'label' }, 'Anything to remember? (optional)'),
       h('div', { class: 'chips' }, ...REASONS.map((r) => h('button', { class: 'chip' + (reasons.has(r) ? ' on' : ''), onclick: async () => { reasons.has(r) ? reasons.delete(r) : reasons.add(r); await setVerdict(l.date, l.verdict, [...reasons]); render(); } }, r))),
+      Object.values(slots).some((i) => !i.hamper && ['top', 'bottom', 'dress'].includes(catOf(i))) ? h('button', { class: 'link', onclick: async () => { for (const i of Object.values(slots)) if (['top', 'bottom', 'dress'].includes(catOf(i))) { i.hamper = true; await putItem(i); } await reload(); render(); toast('In the hamper until you tap “All clean” in Closet.'); } }, 'Send what I wore to the hamper') : null,
       h('button', { class: 'link', onclick: async () => { await setVerdict(l.date, null, []); render(); } }, 'Change answer'));
   }
   return h('div', { class: 'stack' }, ...head,

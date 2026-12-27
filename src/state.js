@@ -40,6 +40,8 @@ export const live = () => S.items.filter((i) => !i.pending && !i.unsorted && !i.
 export const fiberOpts = () => ({ threshold: S.settings.fiberThreshold ?? 90, countRegenerated: !!S.settings.countRegenerated });
 export const byId = (id) => S.items.find((i) => i.id === id);
 export const resolve = (slotIds) => Object.fromEntries(Object.entries(slotIds || {}).map(([k, id]) => [k, byId(id)]).filter(([, v]) => v));
+// A plan is only good while every piece in it is still in the closet and clean.
+export const planOk = (slotIds) => Object.values(slotIds || {}).every((id) => { const i = byId(id); return i && !i.out && !i.hamper && !i.pending; });
 export const idsOf = (slots) => Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, v.id]));
 
 // What she told us after wearing things: { itemId: { yes, changes, changed } }. Rebuilt from the journal each time.
@@ -106,9 +108,12 @@ export async function setVerdict(date, verdict, reasons) {
 }
 // The most recent day (today or the last three) that has an outfit and deserves a verdict.
 export function verdictDay() {
+  const found = [];
   for (let o = 0; o >= -3; o--) {
     const date = iso(addDays(new Date(), o)), l = S.logs[date];
-    if (l && (l.worn || (l.plan && o < 0) || (l.plan && new Date().getHours() >= 15))) return l;
+    // Today's look is asked about from mid-afternoon, not the minute it goes on.
+    if (l && (o < 0 ? l.worn || l.plan : (l.worn || l.plan) && new Date().getHours() >= 15)) found.push(l);
   }
-  return null;
+  // An unanswered day is never dropped just because a newer one exists.
+  return found.find((l) => !l.verdict) || found[0] || null;
 }

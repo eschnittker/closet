@@ -34,6 +34,9 @@ export const ICON = {
 export const icon = (name, cls = 'ic') => h('span', { class: cls, html: ICON[name] });
 export const wordmark = () => h('span', { class: 'wordmark' }, 'Selvedge');
 
+// Replace an element's children, skipping the false / null / undefined that `cond && node` leaves behind.
+export const put = (el, ...kids) => { el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false)); return el; };
+
 // A piece of clothing: its photo if it has one, a drawn stand-in if not.
 export function visual(it, { decorative } = {}) {
   const url = photoUrl(it);
@@ -120,8 +123,10 @@ export function board(outfit, { onpiece, mini } = {}) {
   const over = s.dress && s.top && !s.outer;
   const layout = over ? { ...LAYOUTS.dressOuter, top: LAYOUTS.dressOuter.outer } : LAYOUTS[(s.dress ? 'dress' : 'sep') + (s.outer ? 'Outer' : '')];
   const el = h('div', { class: 'board' + (mini ? ' mini' : '') });
+  // One piece on its own sits in the middle, not in half an empty board.
+  const solo = Object.keys(s).length === 1 ? { [Object.keys(s)[0]]: [70, 0, 214, 338] } : null;
   ['dress', 'bottom', 'top', 'outer', 'accessory', 'bag', 'shoes'].filter((k) => s[k] && layout[k]).forEach((slot, i) => {
-    const [x, y, w, ht] = layout[slot];
+    const [x, y, w, ht] = (solo || layout)[slot];
     el.append(h(onpiece ? 'button' : 'div', {
       class: 'piece', type: onpiece ? 'button' : null, 'data-slot': slot,
       'aria-label': onpiece ? `Switch the ${s[slot].name || slot}` : null,

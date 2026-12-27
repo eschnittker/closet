@@ -171,7 +171,9 @@ export function buildOutfit(closet, ctx, opts = {}) {
 
   const out = {};
   // Hard rule, not a preference: cardigan sleeves are not assumed to fit over another thick knit.
-  const dresses = by('dress'), bottoms = by('bottom'), tops = by('top').filter((t) => !(t.sub === 'sweater' && locked.outer?.sub === 'cardigan'));
+  const dresses = by('dress'), bottoms = by('bottom'), tops = by('top').filter((t) => !(t.sub === 'sweater' && locked.outer?.sub === 'cardigan'))
+    // A bra top is not an outfit's only top unless the day is for moving.
+    .filter((t) => locked.top?.id === t.id || ctx.occasion === 'active' || !/\bbra\b|bralette/i.test(t.name || ''));
   let useDress = !!locked.dress;
   if (!useDress && !locked.top && !locked.bottom && dresses.length && ctx.occasion !== 'active') {
     const bestDress = Math.max(...dresses.map((d) => itemScore(d, ctx, need)));
@@ -363,7 +365,7 @@ export function lookName(o, ctx, idx = 0, { shoes } = {}) {
   if (idx === 0) return `${day} in ${f.toLowerCase()}`;
   // Later looks are named for what makes them different.
   if (o.slots.dress && o.slots.top) return `${f} under the ${last(o.slots.top)}`;
-  if (o.slots.dress) return o.slots.outer ? `${f} with the ${last(o.slots.outer)}` : o.slots.shoes ? `${f} & ${last(o.slots.shoes)}` : `${f}, take ${idx + 1}`;
+  if (o.slots.dress) return o.slots.outer ? `${f} with the ${last(o.slots.outer)}` : o.slots.shoes ? `${f} & ${last(o.slots.shoes)}` : `The ${last(o.slots.dress)} on its own`;
   return `${cap(last(o.slots.top))} and ${last(o.slots.bottom)}`;
 }
 // Familiar, forgotten or new: based only on wears that were actually logged.

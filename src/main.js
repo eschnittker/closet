@@ -12,6 +12,7 @@ const TABS = [['tomorrow', 'Plan', 'cal'], ['closet', 'Closet', 'hanger'], ['loo
 const VIEWS = { tomorrow: todayView, closet: closetView, looks: looksView, journal: journalView, settings: settingsView };
 const root = document.getElementById('app');
 let seenDay = new Date().toDateString();
+let lastTab = null;
 const planningHour = () => (new Date().getHours() >= 15 ? 1 : 0);
 
 onRender(() => {
@@ -20,7 +21,11 @@ onRender(() => {
   const nav = h('nav', { class: 'nav', 'aria-label': 'Sections' }, h('div', { class: 'nav-in' },
     ...TABS.map(([id, label, ic]) => h('button', { class: current === id ? 'on' : '', 'aria-current': current === id ? 'page' : null, onclick: () => go(id) },
       icon(ic), label))));
-  root.replaceChildren(h('main', { class: 'page' + (S.tab === 'tomorrow' ? ' wide' : S.tab === 'closet' ? ' closet-page' : '') }, VIEWS[S.tab]()), nav);
+  // Only a change of tab animates in; an ordinary re-render must not blink the page.
+  const enter = lastTab !== S.tab; lastTab = S.tab;
+  const y = scrollY;
+  root.replaceChildren(h('main', { class: 'page' + (enter ? ' enter' : '') + (S.tab === 'tomorrow' ? ' wide' : S.tab === 'closet' ? ' closet-page' : '') }, VIEWS[S.tab]()), nav);
+  if (!enter) scrollTo(0, y);
 });
 
 (async () => {
@@ -32,12 +37,18 @@ onRender(() => {
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js').catch(() => {});
   // Coming back to the app (the morning tap): refresh the day.
+  // "Tomorrow" becomes "today" at midnight, and the default flips to planning tomorrow mid-afternoon,
+  // whether the app was reopened or simply left on (bedside mode keeps the screen awake all night).
+  let seenPhase = planningHour();
+  const keepUp = () => {
+    const today = new Date().toDateString(), phase = planningHour();
+    if (today === seenDay && phase === seenPhase) return false;
+    seenDay = today; seenPhase = phase; S.dayOffset = phase; S.preview = null; S.browse = false;
+    return true;
+  };
   document.addEventListener('visibilitychange', async () => {
     if (document.visibilityState !== 'visible') return;
-    // A new day since we last looked: "tomorrow" has become "today".
-    const today = new Date().toDateString();
-    if (today !== seenDay) { seenDay = today; S.dayOffset = planningHour(); S.bedside = false; }
-    await refreshContext(); render();
+    keepUp(); await refreshContext(); render();
   });
-  setInterval(() => { if (S.bedside) render(); }, 60000);
+  setInterval(() => { if (keepUp() || S.bedside) render(); }, 60000);
 })();
