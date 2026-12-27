@@ -5,7 +5,7 @@ import { suggest, buildOutfit, alternatives, lookName, lessonAbout, OCCASIONS, n
 import { describeCode, toUnit } from '../context.js';
 import { saveSettings } from '../store.js';
 import { loadSample } from '../sample.js';
-import { startAdd, addSheet } from './closet.js';
+import { startAdd, addSheet, addChoice, linkSheet } from './closet.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -106,7 +106,8 @@ function welcome(hasPieces) {
       : 'Start with a dress, or a top and a bottom. You can add the rest later.'),
     hasPieces ? h('button', { class: 'btn primary', onclick: () => go('closet') }, 'Go to my closet')
       : [h('button', { class: 'btn primary', onclick: () => startAdd() }, 'Add photos'), h('p', { class: 'fine', style: { marginTop: '-10px', textAlign: 'center' } }, 'Choose several. One piece per photo.'),
-        h('button', { class: 'btn', onclick: () => addSheet() }, 'Other ways to add'),
+        h('button', { class: 'btn', onclick: () => linkSheet() }, 'Paste a shop link'),
+        h('button', { class: 'link', style: { justifySelf: 'center' }, onclick: () => addSheet() }, 'Other ways to add'),
         h('button', { class: 'link quiet', style: { justifySelf: 'center' }, onclick: async () => { await loadSample(); saveSettings({ sample: true }); await reload(); render(); } }, 'Try the sample closet')],
     h('p', { class: 'fine', style: { textAlign: 'center' } }, 'Saved in this browser. No account needed.'));
 }
@@ -153,7 +154,7 @@ export function todayView() {
             : ['A look needs a dress, or a top and a bottom.', 'Add photos'];
     return h('section', {}, head, dayTabs, h('div', { class: 'stack', style: { padding: '30px 0' } },
       h('h2', { class: 'title sm' }, 'Almost a look.'), h('p', { class: 'sub' }, next[0]),
-      next[1] ? h('button', { class: 'btn primary', onclick: () => startAdd() }, next[1]) : h('button', { class: 'btn primary', onclick: () => feelSheet(ctx) }, 'Change the plan')));
+      next[1] ? h('button', { class: 'btn primary', onclick: () => addChoice() }, next[1].replace('Add photos', 'Add a piece')) : h('button', { class: 'btn primary', onclick: () => feelSheet(ctx) }, 'Change the plan')));
   }
 
   const canSwap = mode !== 'worn';

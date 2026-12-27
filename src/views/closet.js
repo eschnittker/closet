@@ -15,6 +15,16 @@ const money = (n) => '$' + (Number.isInteger(n) ? n : n.toFixed(2));
 
 // ---- Adding ----------------------------------------------------------------
 // Pick many photos at once; each is cut out on the device, then tagged one by one (type is a single tap).
+// Every "add" button leads here: a photo from the phone, or a shop link. For one existing piece, or for new ones.
+export function addChoice(forItem) {
+  const s = sheet(h('div', { class: 'stack' },
+    h('h2', { class: 'title sm' }, forItem ? `A photo for your ${display(forItem)}` : 'Add a piece'),
+    h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(forItem); } }, forItem ? 'Upload a photo' : 'Upload photos'),
+    !forItem && h('p', { class: 'fine', style: { marginTop: '-6px', textAlign: 'center' } }, 'Choose several. One piece per photo.'),
+    h('button', { class: 'btn', onclick: () => { s.close(); linkSheet(forItem); } }, 'Paste a shop link'),
+    !forItem && h('button', { class: 'link quiet', style: { justifySelf: 'center' }, onclick: () => { s.close(); addSheet(); } }, 'More ways: receipt or order file')));
+}
+
 export function startAdd(forItem) {
   const input = h('input', { type: 'file', accept: 'image/*', multiple: !forItem, style: { display: 'none' } });
   input.onchange = async () => {
@@ -153,7 +163,7 @@ export function editItem(it, { isNew, remaining = 0, onDone, onLater } = {}) {
       h('button', { class: 'link quiet', onclick: async () => { if (it.unsorted) await delItem(it.id); s.close(); onDone?.(); } }, it.unsorted ? 'Discard this photo' : 'Skip this one')),
     h('div', { class: 'cta' }, save),
     !isNew && h('div', { class: 'row between' },
-      h('button', { class: 'link', onclick: () => { s.close(); startAdd(it); } }, it.img ? 'Retake photo' : 'Add photo'),
+      h('button', { class: 'link', onclick: () => { s.close(); addChoice(it); } }, it.img ? 'Change photo' : 'Add photo'),
       h('button', { class: 'link danger', onclick: async (e) => { if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = 'Tap again to remove'; return; } await delItem(it.id); s.close(); await reload(); render(); } }, 'Remove from closet')));
   const s = sheet(body, { wide: true });
 }
@@ -192,8 +202,7 @@ export function showItem(it) {
     it.hamper && h('p', { class: 'fine' }, 'In the hamper, so it is left out of looks.'),
     it.photoFrom === 'ai' && h('p', { class: 'fine' }, 'This flat lay was generated from the shop’s photo, so small details may differ from your piece. Replace it with your own photo whenever you like.'),
     needsPhoto(it) && it.ref && h('p', { class: 'fine' }, 'This is the shop’s photo, worn by a model. It helps you recognise the piece, but looks need a photo of the piece on its own.' + (it.refNote ? ' ' + it.refNote : '')),
-    needsPhoto(it) && it.link && !it.ref ? h('button', { class: 'btn', onclick: () => { s.close(); linkSheet(it); } }, 'Get the shop’s photos') : null,
-    needsPhoto(it) ? h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(it); } }, icon('plus'), 'Add a photo')
+    needsPhoto(it) ? h('button', { class: 'btn primary', onclick: () => { s.close(); addChoice(it); } }, icon('plus'), 'Add a photo or link')
       : h('button', { class: 'btn primary', disabled: !!it.hamper, onclick: () => { s.close(); S.subject = it.id; go('looks'); } }, icon('hanger'), `Style this ${TYPES[it.sub]?.label.split(' /')[0].toLowerCase() || 'piece'}`),
     h('div', { class: 'row between' },
       h('button', { class: 'link', onclick: async () => { await set({ hamper: !it.hamper }); s.close(); toast(it.hamper ? 'In the hamper. Left out until it is clean.' : 'Fresh out of the laundry.'); } }, it.hamper ? 'Back from the laundry' : 'Send to the hamper'),
@@ -370,8 +379,8 @@ export function addSheet() {
   const s = sheet(h('div', { class: 'stack' },
     h('h2', { class: 'title sm' }, 'Add your own'),
     h('p', { class: 'sub' }, 'One piece is enough to start. Lay it flat, shoot from above, and the background is removed on your device.'),
-    h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(); } }, icon('plus'), 'Take or choose a photo'),
-    h('button', { class: 'btn', onclick: () => { s.close(); linkSheet(); } }, 'Add from a shop link'),
+    h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(); } }, icon('plus'), 'Upload photos'),
+    h('button', { class: 'btn', onclick: () => { s.close(); linkSheet(); } }, 'Paste a shop link'),
     h('button', { class: 'btn', onclick: () => { s.close(); receiptSheet(); } }, 'Scan a paper receipt'),
     h('button', { class: 'btn', onclick: () => { if (pending) { s.close(); reviewInbox(); } else file.click(); } }, pending ? `Review ${pending} purchase${pending === 1 ? '' : 's'}` : 'Import order file'),
     !pending && h('p', { class: 'fine' }, 'Choose the order file you were sent. Each purchase gets one question: do you still own it?'), file,
