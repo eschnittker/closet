@@ -20,6 +20,9 @@ test('colour families', () => {
   assert.equal(colorFamily('#232a3d'), 'navy'); assert.equal(colorFamily('#52749c'), 'denim');
   assert.equal(colorFamily('#b38b5d'), 'camel'); assert.equal(colorFamily('#b4532f'), 'orange');
   assert.ok(pairScore('#c8452b', '#7a2fa0').s < pairScore('#c8452b', '#18181b').s);
+  // army greens and khakis, including the dark jacket from a real phone report
+  for (const hex of ['#33321f', '#4b5236', '#3d4a2a', '#5b6138', '#6b6b47', '#2f3320']) assert.equal(colorFamily(hex), 'olive', hex);
+  assert.equal(colorFamily('#e3c13a'), 'yellow'); assert.equal(colorFamily('#2f6a45'), 'green'); assert.equal(colorFamily('#5a3a26'), 'brown');
 });
 
 test('cold day gets a coat and no shorts or sandals', () => {

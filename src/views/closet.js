@@ -2,7 +2,7 @@
 import { h, visual, sheet, seg, toast, wordmark, icon } from '../ui.js';
 import { S, render, reload, go } from '../state.js';
 import { TYPES, CATS, catOf, nameOf } from '../engine.js';
-import { colorFamily } from '../color.js';
+import { colorFamily, PALETTE } from '../color.js';
 import { putItem, delItem, newItem, saveSettings, importAll } from '../store.js';
 import { garmentSvg } from '../garments.js';
 import { processPhoto } from '../cutout.js';
@@ -76,7 +76,9 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
   const repaint = () => { if (!draft.img) preview.replaceChildren(visual(draft)); };
   const text = (key, ph, extra = {}) => h('input', { class: 'field', placeholder: ph, value: draft[key] ?? '', oninput: (e) => { draft[key] = extra.type === 'number' ? (e.target.value === '' ? null : +e.target.value) : e.target.value; }, ...extra });
   const fam = h('span', { class: 'muted' }, colorFamily(draft.color));
-  const color = h('input', { type: 'color', value: draft.color, 'aria-label': 'Colour', oninput: (e) => { draft.color = e.target.value; fam.textContent = colorFamily(draft.color); repaint(); } });
+  const setColor = (hex, label) => { draft.color = hex; color.value = hex; fam.textContent = label || colorFamily(hex); swatches.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); swatches.querySelector(`[data-hex="${hex}"]`)?.classList.add('on'); repaint(); };
+  const color = h('input', { type: 'color', value: draft.color, 'aria-label': 'Custom colour', oninput: (e) => setColor(e.target.value) });
+  const swatches = h('div', { class: 'swatches', role: 'group', 'aria-label': 'Colour' }, ...PALETTE.map(([label, hex]) => h('button', { type: 'button', class: draft.color.toLowerCase() === hex ? 'on' : '', 'data-hex': hex, title: label, 'aria-label': label, style: { background: hex }, onclick: () => setColor(hex, label.toLowerCase()) })));
   const dials = h('div', { class: 'stack' });
   const paintDials = () => dials.replaceChildren(
     h('label', { class: 'f' }, 'Warmth', seg([[1, 'Light'], [2, 'Mid'], [3, 'Warm']], draft.warmth, (v) => { draft.warmth = v; })),
@@ -100,6 +102,7 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
     h('h2', { class: 'title sm' }, isNew ? (draft.name && !draft.img ? `What is the ${draft.name}?` : 'What is it?') : 'Edit this piece'),
     h('div', { class: 'row', style: { flexWrap: 'nowrap', alignItems: 'flex-start' } }, preview,
       h('div', { class: 'stack', style: { flex: 1, minWidth: 0 } }, text('name', 'Name, e.g. Gingham dress'), text('source', 'Brand'), h('div', { class: 'row' }, color, fam))),
+    h('div', { class: 'stack', style: { gap: '6px' } }, h('p', { class: 'label' }, 'Colour'), swatches),
     isNew ? types : h('details', {}, h('summary', { class: 'link' }, 'Change type'), types),
     dials,
     h('details', { open: !isNew && !!(draft.fiber || draft.price || draft.note || draft.print) }, h('summary', { class: 'link' }, 'Print, fabric, price, links and a note'),

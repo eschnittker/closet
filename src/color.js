@@ -39,6 +39,9 @@ export function colorFamily(hex) {
   if (h >= 195 && h < 255 && l < 0.3) return 'navy';
   if (h >= 195 && h < 235 && s < 0.5) return 'denim';
   if (h >= 60 && h < 110 && s < 0.45 && l < 0.45) return 'olive';
+  // Army green and khaki sit between yellow and green; when dark or dull they read as olive, never yellow.
+  if (h >= 42 && h < 130 && l < 0.36 && s < 0.75) return 'olive';
+  if (h >= 45 && h < 75 && s < 0.4 && l < 0.6) return 'olive';
   if (h < 12 || h >= 345) return l > 0.7 ? 'pink' : (l < 0.35 ? 'burgundy' : 'red');
   if (h < 40) return 'orange';
   if (h < 65) return 'yellow';
@@ -50,6 +53,14 @@ export function colorFamily(hex) {
 }
 
 const NEUTRALS = new Set(['white', 'black', 'grey', 'light grey', 'cream', 'beige', 'camel', 'brown', 'navy', 'denim', 'olive']);
+// The colours people actually name their clothes by, for picking without a system colour picker.
+export const PALETTE = [
+  ['White', '#f7f5ef'], ['Cream', '#eadfc8'], ['Beige', '#d4c2a2'], ['Camel', '#b48a5c'], ['Brown', '#5a3a26'], ['Black', '#17171a'],
+  ['Grey', '#8c8c8a'], ['Light grey', '#c9c9c6'], ['Navy', '#232a3d'], ['Denim', '#52749c'], ['Blue', '#3f6fc4'], ['Light blue', '#a9c0dc'],
+  ['Army green', '#4b5236'], ['Green', '#2f6a45'], ['Sage', '#9aa68a'], ['Teal', '#2d7f86'], ['Red', '#c22f2f'], ['Burgundy', '#6a1f2c'],
+  ['Pink', '#e7a9b6'], ['Rust', '#b4532f'], ['Orange', '#e07b2c'], ['Yellow', '#e3c13a'], ['Purple', '#7650a0'], ['Lilac', '#bba8d6'],
+];
+
 export const isNeutral = (hex) => NEUTRALS.has(colorFamily(hex));
 
 // 0..1 — how well two colours pair, plus a short human reason.
