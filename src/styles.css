@@ -218,3 +218,4 @@ body.bedside .nav { display: none; }
 .piece-img.refshot { object-fit: cover; object-position: top; border-radius: 4px; }
 .tile.hasref { padding: 0; overflow: hidden; } .tile.hasref .refshot { border-radius: 6px; }
 .tile.tall:has(.refshot) { padding: 0; overflow: hidden; }
+.linkrow { border-top: 1px solid var(--seam); padding-top: 4px; }

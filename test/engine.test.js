@@ -141,3 +141,15 @@ test('cycle phases', () => {
   assert.equal(cyclePhase(c, '2026-12-29').day, 1);
   assert.equal(cyclePhase({ ...c, on: false }, '2026-12-02'), null);
 });
+
+import { fromAddress, cleanTitle, normalise } from '../src/link.js';
+test('a shop link gives a sensible name and brand without any network', () => {
+  assert.deepEqual(fromAddress('https://christydawn.com/products/the-brynne-dress-midnight-picnic'), { brand: 'Christydawn', name: 'The Brynne Dress Midnight Picnic' });
+  assert.equal(fromAddress('https://www.quince.com/women/european-linen-skort?color=red').name, 'European Linen Skort');
+  assert.equal(cleanTitle('The Brynne Dress | Midnight Picnic – Christy Dawn', 'Christy Dawn'), 'The Brynne Dress');
+  assert.equal(cleanTitle("Women's Dasher NZ - Blizzard | Allbirds", 'Allbirds'), "Women's Dasher NZ");
+  assert.equal(cleanTitle('Inez Sweater', 'sønderhaus'), 'Inez Sweater');
+  assert.equal(normalise('look at this https://kotn.com/products/mina-tee?utm_source=ig&variant=12#reviews'), 'https://kotn.com/products/mina-tee?variant=12');
+  assert.equal(normalise('kotn.com/products/mina-tee'), 'https://kotn.com/products/mina-tee');
+  assert.throws(() => normalise('not a link'));
+});

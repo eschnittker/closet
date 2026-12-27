@@ -6,6 +6,7 @@ import { colorFamily } from '../color.js';
 import { putItem, delItem, newItem, saveSettings, importAll } from '../store.js';
 import { garmentSvg } from '../garments.js';
 import { processPhoto } from '../cutout.js';
+import { lookUp, fetchPhoto, shrink } from '../link.js';
 
 const display = (it) => it.name || nameOf(it);
 const needsPhoto = (it) => !it.img && !it.sample;
@@ -101,11 +102,13 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
       h('div', { class: 'stack', style: { flex: 1, minWidth: 0 } }, text('name', 'Name, e.g. Gingham dress'), text('source', 'Brand'), h('div', { class: 'row' }, color, fam))),
     isNew ? types : h('details', {}, h('summary', { class: 'link' }, 'Change type'), types),
     dials,
-    h('details', { open: !isNew && !!(draft.fiber || draft.price || draft.note || draft.print) }, h('summary', { class: 'link' }, 'Print, fabric, price and a note'),
+    h('details', { open: !isNew && !!(draft.fiber || draft.price || draft.note || draft.print) }, h('summary', { class: 'link' }, 'Print, fabric, price, links and a note'),
       h('div', { class: 'stack', style: { paddingTop: '8px' } },
         h('label', { class: 'f' }, 'Print or pattern, if any', text('print', 'e.g. gingham, stripe, floral')),
         h('label', { class: 'f' }, 'Fabric, as the care label says', text('fiber', 'e.g. 100% cotton')),
-        h('label', { class: 'f' }, 'Price paid', text('price', 'e.g. 228', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' })),
+        h('label', { class: 'f' }, 'Product link', text('link', 'https://…', { type: 'url', inputMode: 'url' })),
+        h('label', { class: 'f' }, 'Your affiliate or shop link, if you have one', text('affiliate', 'https://…', { type: 'url', inputMode: 'url' })),
+        h('label', { class: 'f' }, 'Price paid', text('price', draft.listPrice ? `Listed at ${draft.listPrice} today. What did you pay?` : 'e.g. 228', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' })),
         h('label', { class: 'f' }, 'A note in your own words', text('note', 'e.g. Lovely, but what goes over it?')))),
     isNew && h('button', { class: 'link quiet', onclick: () => { s.close(); onDone?.(); } }, 'Skip this one'),
     save,
@@ -131,6 +134,9 @@ export function showItem(it) {
       h('div', {}, h('span', {}, 'Cost per wear'), h('b', {}, it.price && wears ? money(Math.round((it.price / wears) * 100) / 100) : '—')),
       h('div', {}, h('span', {}, 'Paid'), h('b', {}, it.price ? money(it.price) : '—'))),
     it.note && h('p', { class: 'quote' }, `“${it.note}”`),
+    (it.affiliate || it.link) && h('div', { class: 'row between linkrow' },
+      h('a', { class: 'link', href: it.affiliate || it.link, target: '_blank', rel: 'noopener' }, it.affiliate ? 'Your link for this piece' : 'Product page', icon('next')),
+      h('button', { class: 'link quiet', onclick: async (e) => { try { await navigator.clipboard.writeText(it.affiliate || it.link); e.currentTarget.textContent = 'Copied'; } catch { toast(it.affiliate || it.link); } } }, 'Copy link')),
     it.hamper && h('p', { class: 'fine' }, 'In the hamper, so it is left out of looks.'),
     needsPhoto(it) && it.ref && h('p', { class: 'fine' }, 'This is the shop’s photo, worn by a model. It helps you recognise the piece, but looks need a photo of the piece on its own.' + (it.refNote ? ' ' + it.refNote : '')),
     needsPhoto(it) ? h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(it); } }, icon('plus'), 'Add a photo')
@@ -165,6 +171,53 @@ function reviewInbox() {
   show();
 }
 
+// ---- Add from a shop link -------------------------------------------------------
+// Paste a product link: the name, brand and photo are read from the page where possible, the link is kept
+// on the piece either way, and you say whether the shop's photo shows the piece on its own.
+export function linkSheet() {
+  const box = h('div', { class: 'stack' });
+  const s = sheet(box, { wide: true });
+  const input = h('input', { class: 'field', type: 'url', inputMode: 'url', placeholder: 'Paste the product link', autocapitalize: 'off', autocomplete: 'off' });
+  const status = h('p', { class: 'fine' }, 'Shopify shops are read directly. For other shops the link is passed to two public page-reading services (Microlink and images.weserv.nl). Nothing about you or your closet is sent.');
+  const go = h('button', { class: 'btn primary', onclick: async () => {
+    let found;
+    go.disabled = true; status.textContent = 'Reading the product page';
+    try { found = await lookUp(input.value); } catch { go.disabled = false; status.textContent = 'That does not look like a web link. Paste the full address of the product page.'; return; }
+    const draft = newItem('tee', { name: found.name, source: found.brand, link: found.link, colorName: found.colorName || '', listPrice: found.listPrice ?? null, draft: true });
+    const finish = () => { s.close(); editItem(draft, { isNew: true, onDone: async () => { await reload(); render(); toast('Added, with its product link.'); } }); };
+    const head = [h('h2', { class: 'title sm' }, found.name || 'Link saved'), h('p', { class: 'sub' }, [found.brand, found.colorName, found.listPrice && `listed at $${found.listPrice.toFixed(2).replace(/\.00$/, '')} today`].filter(Boolean).join(' · '))];
+    if (!found.images.length) {
+      box.replaceChildren(...head,
+        h('p', { class: 'fine' }, found.via === 'address' ? 'The page could not be read just now, so the name comes from the link itself. The link is kept; you can fix the name and add a photo next.' : 'The page did not offer a photo. The link is kept; add your own photo whenever you like.'),
+        h('button', { class: 'btn primary', onclick: finish }, 'Continue'));
+      return;
+    }
+    // Shops usually show several photos. Pick the one that shows the piece best: on its own if there is one.
+    let pick = 0;
+    const big = h('img', { class: 'piece-img', src: found.images[0], alt: 'The shop’s photo', style: { objectFit: 'contain' } });
+    const strip = h('div', { class: 'picker' }, ...found.images.map((u, i) => h('button', { class: i ? '' : 'on', 'aria-label': `Photo ${i + 1}`, onclick: (e) => { pick = i; big.src = u; strip.querySelectorAll('.on').forEach((x) => x.classList.remove('on')); e.currentTarget.classList.add('on'); } },
+      h('span', { class: 'tile', style: { padding: 0, overflow: 'hidden' } }, h('img', { class: 'piece-img refshot', src: u, alt: '', loading: 'lazy' })))));
+    const note = h('p', { class: 'fine' }, 'A photo with a model is kept for reference only. Looks need the piece on its own, so you can add your own photo later.');
+    const choose = async (alone, btn) => {
+      btn.disabled = true; btn.textContent = alone ? 'Cutting out' : 'Saving';
+      const photo = await fetchPhoto(found.images[pick]);
+      if (!photo) { note.textContent = 'That photo could not be saved from the shop. The link is kept; add your own photo next.'; note.className = 'fine warn'; return setTimeout(finish, 1800); }
+      if (alone) { try { const r = await processPhoto(photo); Object.assign(draft, { img: r.blob, cut: r.cut, color: r.color, photoFrom: 'retailer' }); } catch { draft.ref = await shrink(photo); } } else draft.ref = await shrink(photo);
+      finish();
+    };
+    box.replaceChildren(...head,
+      h('span', { class: 'tile tall', style: { padding: '8px' } }, big),
+      found.images.length > 1 ? h('p', { class: 'label' }, 'Tap the photo that shows the piece best') : null, found.images.length > 1 ? strip : null,
+      h('p', { class: 'label' }, 'Does that photo show the piece on its own?'),
+      h('button', { class: 'btn primary', onclick: (e) => choose(true, e.currentTarget) }, 'Yes, just the piece'),
+      h('button', { class: 'btn', onclick: (e) => choose(false, e.currentTarget) }, 'No, someone is wearing it'),
+      note, h('button', { class: 'link quiet', onclick: finish }, 'Skip the photo'));
+  } }, 'Find it');
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') go.click(); });
+  box.append(h('h2', { class: 'title sm' }, 'Add from a link'), h('p', { class: 'sub' }, 'For a piece you own but have no photo of, or one whose product page you want to keep.'), input, go, status);
+  setTimeout(() => input.focus(), 250);
+}
+
 // ---- "Add your own": the two ways a real piece gets in, in one place -------------
 export function addSheet() {
   const pending = S.items.filter((i) => i.pending).length;
@@ -176,6 +229,7 @@ export function addSheet() {
     h('h2', { class: 'title sm' }, 'Add your own'),
     h('p', { class: 'sub' }, 'One piece is enough to start. Lay it flat, shoot from above, and the background is removed on your device.'),
     h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(); } }, icon('plus'), 'Take or choose a photo'),
+    h('button', { class: 'btn', onclick: () => { s.close(); linkSheet(); } }, 'Add from a shop link'),
     h('button', { class: 'btn', onclick: () => { if (pending) { s.close(); reviewInbox(); } else file.click(); } }, pending ? `Review my order list · ${pending} to check` : 'Review my order list'),
     !pending && h('p', { class: 'fine' }, 'Choose the order-list file you were sent. Each piece gets one question: do you still own it?'), file,
     hasSample ? h('hr', { class: 'rule' }) : null,
