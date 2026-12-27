@@ -1,6 +1,7 @@
 // The journal: what was actually worn, and what that says about the wardrobe.
 import { h, board, visual, wordmark, icon } from '../ui.js';
-import { S, render, go, live, resolve, verdictDay, setVerdict, confirmWear, clearPlan } from '../state.js';
+import { S, render, go, live, resolve, verdictDay, setVerdict, confirmWear, clearPlan, fiberOpts } from '../state.js';
+import { fiberStatus } from '../fiber.js';
 import { gaps, insights, nameOf, catOf, lookName } from '../engine.js';
 import { iso } from '../context.js';
 import { showItem } from './closet.js';
@@ -33,6 +34,24 @@ function verdictCard(l) {
     h('button', { class: 'link quiet', onclick: async () => { await confirmWear(l.date, null); if (l.plan) await clearPlan(l.date); render(); } }, 'I did not wear this'));
 }
 
+// Materials: a count of GARMENTS (tops, bottoms, dresses, layers) by what their main fabric is. Not a measure of fibre weight.
+function materials() {
+  const opts = fiberOpts();
+  const g = S.items.filter((i) => !i.pending && !i.unsorted && !i.out && !(i.sample && S.settings.hideSample) && ['top', 'bottom', 'dress', 'outer'].includes(catOf(i)));
+  if (!g.length) return null;
+  const st = g.map((i) => ({ i, f: fiberStatus(i.fiber, opts) }));
+  const over = st.filter((x) => x.f.status === 'over'), mostly = st.filter((x) => x.f.status === 'under' && x.f.natural >= 90), mixed = st.filter((x) => x.f.status === 'under' && x.f.natural < 90);
+  const need = st.filter((x) => ['none', 'unclear'].includes(x.f.status)), waiting = over.filter((x) => !x.i.fabricDecision).length;
+  const open = (list) => () => { S.filter = 'fabrics'; S.fabricList = list; go('closet'); };
+  return h('div', { class: 'stack' }, h('hr', { class: 'rule' }), h('p', { class: 'label' }, 'Materials'),
+    h('div', { class: 'stats mat' },
+      h('button', { onclick: open('done') }, h('span', {}, '90%+ natural'), h('b', {}, mostly.length)),
+      h('button', { onclick: open('done') }, h('span', {}, 'Blends'), h('b', {}, mixed.length)),
+      h('button', { onclick: open('over') }, h('span', {}, `${opts.threshold}%+ ${opts.countRegenerated ? 'non-natural' : 'synthetic'}`), h('b', {}, over.length))),
+    h('p', { class: 'fine' }, `Counts garments, not fibre weight: ${g.length} tops, bottoms, dresses and layers, by main fabric. ${need.length} still need${need.length === 1 ? 's' : ''} a label.`),
+    h('button', { class: 'navrow', onclick: open(waiting ? 'over' : 'need') }, h('div', {}, h('b', {}, 'Review my fabrics'), h('span', { class: 'm' }, waiting ? `${waiting} piece${waiting === 1 ? '' : 's'} at your ${opts.threshold}% threshold` : need.length ? `${need.length} label${need.length === 1 ? '' : 's'} to check` : 'All decided')), icon('next')));
+}
+
 export function journalView() {
   const closet = live();
   const today = iso(new Date()), month = today.slice(0, 7);
@@ -55,6 +74,7 @@ export function journalView() {
     !began ? h('div', { class: 'hero', style: { gridTemplateColumns: '1fr' } }, h('p', { class: 'eyebrow' }, 'Nothing logged yet'),
       h('p', {}, 'Wear counts start the first time you tap “I am wearing this”. A saved plan alone never counts as a wear.'))
       : top && thisMonth(top) ? h('button', { class: 'hero', onclick: () => showItem(top) }, h('div', {}, h('p', { class: 'eyebrow' }, 'Most worn this month'), h('p', { class: 'big' }, `${thisMonth(top)} wear${thisMonth(top) === 1 ? '' : 's'}`), h('p', {}, display(top))), h('span', { class: 'tile' }, visual(top))) : null,
+    materials(),
     eligible.length ? h('div', { class: 'stack' }, h('p', { class: 'label' }, 'Closet in rotation'),
       h('p', { class: 'title sm' }, `${inRotation.length} of ${eligible.length} clothing and shoe items worn`),
       h('div', { class: 'marks' }, ...eligible.map((i) => h('i', { class: thisMonth(i) ? 'on' : '' }))),

@@ -59,6 +59,12 @@ export function settingsView() {
         h('div', { class: 'row' }, h('button', { class: 'btn auto small', onclick: () => { cyc({ lastStart: iso(new Date()) }); toast('Noted. Day 1.'); } }, 'Period started today'),
           ph && h('span', { class: 'muted' }, `Today: ${ph.phase}, day ${ph.day}`)))),
 
+    h('div', { class: 'panel' }, h('h2', {}, 'Fabrics'),
+      h('p', { class: 'fine' }, 'Garments whose main fabric reaches this share are offered for review. Nothing is ever moved or flagged for donation automatically.'),
+      h('label', { class: 'f' }, 'Review at this share of synthetic fibre (%)', h('input', { class: 'field', type: 'number', inputMode: 'numeric', min: 50, max: 100, value: st.fiberThreshold ?? 90, onchange: (e) => set({ fiberThreshold: Math.min(100, Math.max(50, +e.target.value || 90)) }) })),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!st.countRegenerated, onchange: (e) => set({ countRegenerated: e.target.checked }) }), 'Count rayon, viscose, modal and lyocell toward it too'),
+      h('p', { class: 'fine' }, 'Those are made from plant pulp by a chemical process, so they are neither plainly natural nor synthetic. The choice is yours.')),
+
     h('div', { class: 'panel' }, h('h2', {}, 'Photos'),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: st.photosOnly, onchange: (e) => set({ photosOnly: e.target.checked }) }), 'Only style pieces that have a real photo'),
       h('p', { class: 'fine' }, 'Fastest way to add one: lay the piece flat, shoot from above. Or on a shop page or order email, press and hold the product photo, save it to Photos, then add it here.')),

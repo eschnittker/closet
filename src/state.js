@@ -35,7 +35,9 @@ export async function refreshContext() {
 // Pieces the stylist may use: confirmed, not put away, and (by default) photographed. The sample closet is exempt.
 // 'unsorted' marks a photo that is cut out but not yet named (a resumable draft). The older 'draft' flag was
 // left on saved pieces by an earlier version, so it is deliberately ignored.
-export const live = () => S.items.filter((i) => !i.pending && !i.unsorted && !i.archived && !i.out && !i.hamper && !(i.sample && S.settings.hideSample) && (i.img || i.sample || !S.settings.photosOnly));
+export const live = () => S.items.filter((i) => !i.pending && !i.unsorted && !i.archived && !i.out && !i.hamper && !i.repair?.pause && !(i.sample && S.settings.hideSample) && (i.img || i.sample || !S.settings.photosOnly));
+// Her threshold, and whether rayon / modal / lyocell count toward it. Both are hers to change.
+export const fiberOpts = () => ({ threshold: S.settings.fiberThreshold ?? 90, countRegenerated: !!S.settings.countRegenerated });
 export const byId = (id) => S.items.find((i) => i.id === id);
 export const resolve = (slotIds) => Object.fromEntries(Object.entries(slotIds || {}).map(([k, id]) => [k, byId(id)]).filter(([, v]) => v));
 export const idsOf = (slots) => Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, v.id]));

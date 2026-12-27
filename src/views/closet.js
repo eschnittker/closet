@@ -1,12 +1,13 @@
 // Shop the closet: a catalogue of things that are already paid for.
 import { h, visual, sheet, seg, toast, wordmark, icon } from '../ui.js';
-import { S, render, reload, go } from '../state.js';
+import { S, render, reload, go, fiberOpts } from '../state.js';
 import { TYPES, CATS, catOf, nameOf } from '../engine.js';
 import { colorFamily, PALETTE } from '../color.js';
 import { putItem, delItem, newItem, saveSettings, importAll, refUrl, exportAll } from '../store.js';
 import { garmentSvg } from '../garments.js';
 import { processPhoto } from '../cutout.js';
 import { lookUp, fetchPhoto, shrink } from '../link.js';
+import { fiberStatus, fiberSummary, findComposition, DECISIONS } from '../fiber.js';
 
 const display = (it) => it.name || nameOf(it);
 const needsPhoto = (it) => !it.img && !it.sample;
@@ -96,6 +97,26 @@ export function editItem(it, { isNew, remaining = 0, onDone, onLater } = {}) {
     Object.assign(draft, { sub, cat: t.cat, warmth: t.w ?? 2, formality: t.f ?? 2, comfort: t.c ?? 2 });
     paintDials(); repaint(); save.disabled = false;
   });
+  // Fabric: the label's own words, how the app reads them, and whether she has checked them against the label.
+  const reads = h('p', { class: 'fine' });
+  const paintReads = () => { const st = fiberStatus(draft.fiber, fiberOpts()); reads.textContent = !draft.fiber ? 'Type what the care label says, or scan it. Shell and lining can go on separate lines.' : st.status === 'none' ? 'No percentages found yet.' : `Reads as: ${fiberSummary(draft.fiber, fiberOpts())}`; reads.className = 'fine' + (st.status === 'unclear' ? ' warn' : ''); };
+  const fiberBox = h('textarea', { class: 'field', rows: 2, placeholder: 'e.g. Shell: 100% cotton. Lining: 100% polyester', value: draft.fiber || '', 'aria-label': 'Fabric, as the care label says', oninput: (e) => { draft.fiber = e.target.value; paintReads(); } });
+  const checked = h('input', { type: 'checkbox', checked: draft.fiberFrom === 'label', onchange: (e) => { draft.fiberFrom = e.target.checked ? 'label' : (it.fiberFrom === 'label' ? null : it.fiberFrom) || null; } });
+  const scan = h('input', { type: 'file', accept: 'image/*', style: { display: 'none' }, onchange: async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    reads.textContent = 'Reading the label on your device'; reads.className = 'fine';
+    try {
+      const { readText } = await import('../receipt.js');
+      const found = findComposition(await readText(file));
+      draft.label = await shrink(file, 1000);
+      if (found) { draft.fiber = found; fiberBox.value = found; checked.checked = false; draft.fiberFrom = null; paintReads(); reads.textContent += ' Check it against the label, then tick the box.'; }
+      else { reads.textContent = 'The label photo is saved, but the text could not be read. Type the percentages in.'; reads.className = 'fine warn'; }
+    } catch { reads.textContent = 'The label reader could not load. Type the percentages in.'; reads.className = 'fine warn'; }
+  } });
+  const fabric = h('div', { class: 'stack', style: { gap: '6px' } }, h('p', { class: 'label' }, 'Fabric, as the care label says'), fiberBox, reads,
+    h('div', { class: 'row between' }, h('label', { class: 'check' }, checked, 'I checked this against the label'), h('button', { type: 'button', class: 'link', onclick: () => scan.click() }, 'Scan the care label'), scan));
+  paintReads();
+
   const save = h('button', { class: 'btn primary', disabled: !picked, onclick: async () => {
     delete draft.draft; Object.assign(it, draft); delete it.draft; delete it.unsorted;
     await putItem(it); s.close();
@@ -109,10 +130,10 @@ export function editItem(it, { isNew, remaining = 0, onDone, onLater } = {}) {
     h('div', { class: 'stack', style: { gap: '6px' } }, h('p', { class: 'label' }, 'Colour'), swatches),
     isNew ? types : h('details', {}, h('summary', { class: 'link' }, 'Change type'), types),
     dials,
-    h('details', { open: !isNew && !!(draft.fiber || draft.price || draft.note || draft.print) }, h('summary', { class: 'link' }, 'Print, fabric, price, links and a note'),
+    h('details', { open: (!isNew && !!(draft.fiber || draft.price || draft.note || draft.print)) || S.filter === 'fabrics' }, h('summary', { class: 'link' }, 'Fabric, print, price, links and a note'),
       h('div', { class: 'stack', style: { paddingTop: '8px' } },
         h('label', { class: 'f' }, 'Print or pattern, if any', text('print', 'e.g. gingham, stripe, floral')),
-        h('label', { class: 'f' }, 'Fabric, as the care label says', text('fiber', 'e.g. 100% cotton')),
+        fabric,
         h('label', { class: 'f' }, 'Product link', text('link', 'https://…', { type: 'url', inputMode: 'url' })),
         h('label', { class: 'f' }, 'Your affiliate or shop link, if you have one', text('affiliate', 'https://…', { type: 'url', inputMode: 'url' })),
         h('label', { class: 'f' }, 'Price paid', text('price', draft.listPrice ? `Listed at ${draft.listPrice} today. What did you pay?` : 'e.g. 228', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' })),
@@ -135,13 +156,16 @@ export function showItem(it) {
   const hero = h('span', { class: 'hero-img' }, visual(it));
   let worn = false;
   const flip = it.img && it.ref ? h('button', { class: 'link flip', onclick: (e) => { worn = !worn; hero.replaceChildren(worn ? h('img', { class: 'piece-img refshot', src: refUrl(it), alt: `${display(it)} as the shop shows it worn` }) : visual(it)); hero.parentElement.classList.toggle('showing-worn', worn); e.currentTarget.textContent = worn ? 'See the flat lay' : 'See it worn'; } }, 'See it worn') : null;
+  const s0 = { close: () => s.close() };
   const s = sheet(h('div', { class: 'detail' },
     h('span', { class: 'tile tall' }, hero,
       h('button', { class: 'keeper', 'aria-label': it.fav ? 'Remove from keepers' : 'Mark as a keeper', onclick: async () => { await set({ fav: !it.fav }); s.close(); showItem(it); } },
         it.fav && h('i', { class: 'gingham' }), it.fav && 'Keeper', h('span', { class: 'ic', html: icon('heart').innerHTML, style: it.fav ? { fill: 'currentColor' } : null }))),
     flip,
     h('div', {}, it.source && h('p', { class: 'eyebrow' }, it.source), h('h2', { class: 'title' }, display(it)),
-      h('p', { class: 'sub' }, it.fiber || 'Fabric not checked yet')),
+      h('p', { class: 'sub' }, it.fiber || 'Fabric not checked yet'),
+      it.fiber && h('p', { class: 'fine' }, [fiberSummary(it.fiber, fiberOpts()), it.fiberFrom === 'label' ? 'Care label checked' : it.fiberFrom === 'shop' ? 'From the shop’s description, not yet checked' : 'Not yet checked against the label'].filter(Boolean).join(' · '))),
+    fabricCard(it, s0),
     h('div', { class: 'stats' },
       h('div', {}, h('span', {}, 'Wears'), h('b', {}, wears)),
       // Cost per wear only when both the price and at least one logged wear are known.
@@ -165,6 +189,36 @@ export function showItem(it) {
       h('button', { class: 'link', onclick: async () => { await set({ hamper: !it.hamper }); s.close(); toast(it.hamper ? 'In the hamper. Left out until it is clean.' : 'Fresh out of the laundry.'); } }, it.hamper ? 'Back from the laundry' : 'Send to the hamper'),
       h('button', { class: 'link', onclick: () => { s.close(); editItem(it); } }, 'Edit')),
     h('button', { class: 'link quiet', onclick: () => { s.close(); letGo([it]); } }, 'Let it go: donate, sell or delete')), { wide: true });
+}
+
+// "What feels right for this piece?" Offered when the main fabric is at or over her threshold. Her choice is
+// recorded, can be changed, and only "Donate or sell" moves anything (into the reversible bag, after she confirms).
+function fabricCard(it, parent) {
+  const st = fabricOf(it), opts = fiberOpts();
+  if (!['top', 'bottom', 'dress', 'outer'].includes(catOf(it))) return null;
+  const set = async (patch) => { Object.assign(it, patch); await putItem(it); await reload(); render(); parent.close(); showItem(S.items.find((i) => i.id === it.id) || it); };
+  if (it.fabricDecision) {
+    const d = it.fabricDecision;
+    return h('div', { class: 'banner' }, h('b', {}, `Decided: ${DECISIONS[d.choice][0]}`), d.note && h('span', { class: 'fine' }, d.note),
+      it.repair?.pause && h('span', { class: 'fine' }, 'Left out of looks until it is fixed.'),
+      h('div', { class: 'row' }, h('button', { class: 'link', onclick: () => set({ fabricDecision: null, repair: null }) }, 'Change my mind'),
+        d.choice === 'alter' && h('button', { class: 'link quiet', onclick: () => set({ fabricDecision: { ...d, choice: 'keep', note: 'Fixed.' }, repair: null }) }, 'It is fixed')));
+  }
+  if (st.status !== 'over') return null;
+  const note = h('input', { class: 'field', placeholder: 'Optional note, e.g. hem is too long', 'aria-label': 'Note' });
+  const pause = h('input', { type: 'checkbox' });
+  const pick = (choice) => async () => {
+    const fabricDecision = { choice, note: note.value.trim(), on: new Date().toISOString().slice(0, 10) };
+    if (choice === 'donate') { parent.close(); return letGo([it], async () => { const now = S.items.find((i) => i.id === it.id); if (now?.out) { now.fabricDecision = fabricDecision; await putItem(now); await reload(); render(); } }); }
+    if (choice === 'style') { Object.assign(it, { fabricDecision }); await putItem(it); await reload(); parent.close(); S.subject = it.id; return go('looks'); }
+    set({ fabricDecision, repair: choice === 'alter' ? { note: note.value.trim(), pause: pause.checked } : null });
+  };
+  return h('div', { class: 'stack fabric-card' },
+    h('p', { class: 'label' }, 'What feels right for this piece?'),
+    h('p', { class: 'fine' }, `Its main fabric is ${st.share}% ${opts.countRegenerated ? 'non-natural' : 'synthetic'}, at or over your ${opts.threshold}% mark. The choice is yours, and you can change it.`),
+    h('div', { class: 'grid2' }, ...['keep', 'style', 'alter', 'phase'].map((k) => h('button', { class: 'btn small', title: DECISIONS[k][1], onclick: pick(k) }, DECISIONS[k][0]))),
+    h('button', { class: 'btn small', onclick: pick('donate') }, DECISIONS.donate[0]),
+    note, h('label', { class: 'check' }, pause, 'If I choose “Alter or repair”, leave it out of looks until it is fixed'));
 }
 
 // ---- Inbox review tray -------------------------------------------------------
@@ -258,7 +312,8 @@ export function linkSheet(target) {
     let found;
     go.disabled = true; status.textContent = 'Reading the product page';
     try { found = await lookUp(input.value); } catch { go.disabled = false; status.textContent = 'That does not look like a web link. Paste the full address of the product page.'; return; }
-    const draft = target || newItem('tee', { name: found.name, source: found.brand, link: found.link, colorName: found.colorName || '', listPrice: found.listPrice ?? null, draft: true });
+    const draft = target || newItem('tee', { name: found.name, source: found.brand, link: found.link, colorName: found.colorName || '', listPrice: found.listPrice ?? null, fiber: found.fiber || '', fiberFrom: found.fiber ? 'shop' : null, draft: true });
+    if (target && !target.fiber && found.fiber) Object.assign(target, { fiber: found.fiber, fiberFrom: 'shop' });
     if (target) Object.assign(target, { link: target.link || found.link, listPrice: target.listPrice ?? found.listPrice ?? null, colorName: target.colorName || found.colorName || '' });
     const finish = async () => { s.close(); if (target) { await putItem(target); await reload(); render(); return showItem(target); } editItem(draft, { isNew: true, onDone: async () => { await reload(); render(); toast('Added, with its product link.'); } }); };
     const head = [h('h2', { class: 'title sm' }, found.name || 'Link saved'), h('p', { class: 'sub' }, [found.brand, found.colorName, found.listPrice && `listed at $${found.listPrice.toFixed(2).replace(/\.00$/, '')} today`].filter(Boolean).join(' · '))];
@@ -365,7 +420,11 @@ function bagSheet() {
 }
 
 // ---- The catalogue -------------------------------------------------------------
-const GROUPS = [['all', 'All'], ['clothes', 'Clothes'], ['shoes', 'Shoes'], ['accessory', 'Accessories']];
+const GROUPS = [['all', 'All'], ['clothes', 'Clothes'], ['shoes', 'Shoes'], ['accessory', 'Accessories'], ['fabrics', 'Check fabrics']];
+// Fabric review applies to garments; shoes, bags and jewellery are left out of the counts.
+const isGarment = (it) => ['top', 'bottom', 'dress', 'outer'].includes(catOf(it));
+export const fabricOf = (it) => fiberStatus(it.fiber, fiberOpts());
+const FABRIC_LISTS = { over: (it) => fabricOf(it).status === 'over' && !it.fabricDecision, need: (it) => ['none', 'unclear'].includes(fabricOf(it).status), done: (it) => !!it.fabricDecision };
 const groupOf = (it) => (catOf(it) === 'shoes' ? 'shoes' : ['bag', 'accessory'].includes(catOf(it)) ? 'accessory' : 'clothes');
 
 export function closetView() {
@@ -380,7 +439,9 @@ export function closetView() {
   const onlySample = items.length > 0 && items.every((i) => i.sample);
   const hiddenSample = S.settings.hideSample && S.items.some((i) => i.sample);
   const hamper = items.filter((i) => i.hamper);
-  const shown = items.filter((i) => S.filter === 'all' || groupOf(i) === S.filter)
+  const fab = S.filter === 'fabrics', garments = items.filter(isGarment), opts = fiberOpts();
+  const fabList = S.fabricList || 'over';
+  const shown = items.filter((i) => (fab ? isGarment(i) && FABRIC_LISTS[fabList](i) : S.filter === 'all' || groupOf(i) === S.filter))
     .sort((a, b) => needsPhoto(a) - needsPhoto(b) || CATS.findIndex(([c]) => c === catOf(a)) - CATS.findIndex(([c]) => c === catOf(b)) || b.created - a.created);
   const todo = items.filter(needsPhoto).length;
   return h('section', {},
@@ -399,11 +460,15 @@ export function closetView() {
     h('div', { class: 'tabs' }, ...GROUPS.map(([g, l]) => h('button', { class: S.filter === g ? 'on' : '', onclick: () => { S.filter = g; render(); } }, l)),
       items.length ? h('button', { class: 'selbtn', onclick: () => { S.select = sel ? null : new Set(); render(); } }, sel ? 'Done' : 'Select') : null),
     sel ? h('p', { class: 'fine' }, 'Tap the pieces you are done with, then choose what happens to them.') : null,
-    todo ? h('p', { class: 'fine' }, `${todo} waiting for a photo${S.settings.photosOnly ? ', and left out of looks until then' : ''}. Tap one to photograph it.`) : null,
+    fab ? h('div', { class: 'stack', style: { gap: '8px' } },
+      h('div', { class: 'chips' }, ...[['over', `${opts.threshold}%+ ${opts.countRegenerated ? 'non-natural' : 'synthetic'}`], ['need', 'Label needed'], ['done', 'Reviewed']].map(([k, l]) => h('button', { class: 'chip' + (fabList === k ? ' on' : ''), 'aria-pressed': String(fabList === k), onclick: () => { S.fabricList = k; render(); } }, `${l} · ${garments.filter(FABRIC_LISTS[k]).length}`))),
+      h('p', { class: 'fine' }, fabList === 'over' ? 'Counted from the main fabric only, never averaged with a lining. Nothing is moved for you: open a piece to decide.' : fabList === 'need' ? 'No composition yet, or one that does not add up. Open a piece and type or scan its care label.' : 'Pieces you have already decided about. Open one to change your mind.')) : null,
+    todo && !fab ? h('p', { class: 'fine' }, `${todo} waiting for a photo${S.settings.photosOnly ? ', and left out of looks until then' : ''}. Tap one to photograph it.`) : null,
     shown.length
       ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card' + (sel?.has(it.id) ? ' picked' : ''), 'aria-pressed': sel ? String(sel.has(it.id)) : null, onclick: () => { if (sel) { sel.has(it.id) ? sel.delete(it.id) : sel.add(it.id); return render(); } needsPhoto(it) && !it.ref && !it.link ? startAdd(it) : showItem(it); } },
         h('span', { class: 'tile' + (needsPhoto(it) ? (it.ref ? ' hasref' : ' todo') : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), sel?.has(it.id) && h('span', { class: 'tick' }, icon('check')), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo'), !it.hamper && it.photoFrom === 'ai' && h('i', { class: 'tag r' }, 'AI flat lay')),
-        h('b', {}, display(it)), it.sample && h('span', { class: 'eg' }, 'Example'), h('span', { class: 'm' }, [it.source, it.colorName].filter(Boolean).join(' · ') || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
-      : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: addSheet }, icon('plus'), 'Add your own')),
+        h('b', {}, display(it)), it.sample && h('span', { class: 'eg' }, 'Example'), h('span', { class: 'm' }, fab ? (it.fabricDecision ? `${DECISIONS[it.fabricDecision.choice][0]} · ` : '') + (fiberSummary(it.fiber, opts) || 'No label yet') : [it.source, it.colorName].filter(Boolean).join(' · ') || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
+      : fab ? h('p', { class: 'sub' }, fabList === 'over' ? `Nothing at your ${opts.threshold}% threshold is waiting for a decision.` : fabList === 'need' ? 'Every garment has a readable composition.' : 'No decisions recorded yet.')
+        : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: addSheet }, icon('plus'), 'Add your own')),
     sel && sel.size ? h('div', { class: 'cta selbar' }, h('button', { class: 'btn primary', onclick: () => letGo(items.filter((i) => sel.has(i.id)), () => { S.select = null; render(); }) }, `Let go of ${sel.size} piece${sel.size === 1 ? '' : 's'}`)) : null);
 }

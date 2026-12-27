@@ -29,6 +29,7 @@ export function parseReceipt(text) {
 }
 
 /** photo -> recognised text. onProgress gets 0..1. */
+export const readText = (file, onProgress) => readReceipt(file, onProgress);
 export async function readReceipt(file, onProgress) {
   const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file));
   const k = Math.min(1, 2200 / Math.max(bmp.width, bmp.height));

@@ -34,7 +34,7 @@ export function newItem(sub, patch = {}) {
   return { id: uid(), sub, cat: t.cat, name: '', color: '#888888', warmth: t.w ?? 2, formality: t.f ?? 2, comfort: t.c ?? 2, active: false, wears: [], fav: false, created: Date.now(), ...patch };
 }
 
-const DEFAULTS = { unit: 'F', loc: { name: 'Naperville, Illinois, US', lat: 41.7508, lon: -88.1535 }, ics: '', cycle: { on: false, lastStart: '', length: 28, period: 5 }, dayPrefs: {}, sample: false, photosOnly: true, hideSample: false };
+const DEFAULTS = { unit: 'F', loc: { name: 'Naperville, Illinois, US', lat: 41.7508, lon: -88.1535 }, ics: '', cycle: { on: false, lastStart: '', length: 28, period: 5 }, dayPrefs: {}, sample: false, photosOnly: true, hideSample: false, fiberThreshold: 90, countRegenerated: false };
 export function settings() {
   try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem('closet.settings')) }; } catch { return { ...DEFAULTS }; }
 }
@@ -63,7 +63,7 @@ export function refUrl(it) {
 // ---- Backup --------------------------------------------------------------
 const toDataUrl = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 export async function exportAll() {
-  const items = await Promise.all((await allItems()).map(async (i) => ({ ...i, img: i.img ? await toDataUrl(i.img) : null, ref: i.ref ? await toDataUrl(i.ref) : null })));
+  const items = await Promise.all((await allItems()).map(async (i) => ({ ...i, img: i.img ? await toDataUrl(i.img) : null, ref: i.ref ? await toDataUrl(i.ref) : null, label: i.label ? await toDataUrl(i.label) : null })));
   // The private calendar link is a secret that grants read access to the calendar, so it never goes into a backup.
   const { ics, ...safe } = settings();
   return new Blob([JSON.stringify({ v: 1, at: Date.now(), settings: safe, items, log: await allLogs() })], { type: 'application/json' });
@@ -75,10 +75,11 @@ export async function importAll(file) {
   for (const i of data.items) {
     if (i.img) i.img = await (await fetch(i.img)).blob();
     if (i.ref) i.ref = await (await fetch(i.ref)).blob();
+    if (i.label) i.label = await (await fetch(i.label)).blob();
     i.created ||= Date.now(); // inbox finds start their clock when they enter the app
     // Importing again never undoes your work: what you confirmed, edited or photographed wins; a new photo only fills a gap.
     const mine = have[i.id];
-    await putItem(mine ? { ...i, ...mine, ...(mine.img ? {} : { img: i.img, cut: i.cut, color: i.img ? (mine.color && mine.color !== '#888888' && mine.color !== '#9a9186' ? mine.color : i.color) : mine.color, photoFrom: i.photoFrom }), ref: mine.ref || i.ref, price: mine.price ?? i.price, listPrice: mine.listPrice ?? i.listPrice, link: mine.link || i.link, size: mine.size || i.size, colorName: mine.colorName || i.colorName, print: mine.print || i.print, refNote: mine.refNote || i.refNote } : i);
+    await putItem(mine ? { ...i, ...mine, ...(mine.img ? {} : { img: i.img, cut: i.cut, color: i.img ? (mine.color && mine.color !== '#888888' && mine.color !== '#9a9186' ? mine.color : i.color) : mine.color, photoFrom: i.photoFrom }), ref: mine.ref || i.ref, price: mine.price ?? i.price, listPrice: mine.listPrice ?? i.listPrice, link: mine.link || i.link, size: mine.size || i.size, fiber: mine.fiber || i.fiber, fiberFrom: mine.fiber ? mine.fiberFrom : i.fiberFrom, colorName: mine.colorName || i.colorName, print: mine.print || i.print, refNote: mine.refNote || i.refNote } : i);
   }
   for (const l of data.log || []) await putLog(l);
   if (data.settings) { const { ics, ...rest } = data.settings; saveSettings(rest); }

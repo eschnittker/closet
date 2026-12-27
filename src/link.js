@@ -3,6 +3,8 @@
 // so it can be saved and cut out on the device. Only the product link is sent to them, nothing about you.
 // If either is unavailable the link is still saved, with a name worked out from the address itself.
 
+import { findComposition } from './fiber.js';
+
 const tidy = (s) => s.replace(/\s+/g, ' ').trim();
 const title = (s) => s.replace(/\b\w/g, (c) => c.toUpperCase());
 
@@ -50,7 +52,8 @@ async function fromShop(link) {
   // "The Natasha Dress | Summer Bounty": the part after the bar is the colourway.
   const parts = tidy(j.title).split(/\s+[|–—]\s+/);
   const colorName = parts.length === 2 && parts[1].length < 40 ? parts[1] : '';
-  return { link, brand, name: cleanTitle(j.title, brand), colorName, images: (j.images || []).slice(0, 12).map(abs), listPrice: j.price ? Math.round(j.price) / 100 : null, via: 'shop' };
+  const fiber = findComposition(j.description || '');
+  return { link, brand, name: cleanTitle(j.title, brand), colorName, fiber, images: (j.images || []).slice(0, 12).map(abs), listPrice: j.price ? Math.round(j.price) / 100 : null, via: 'shop' };
 }
 
 /** link -> { link, name, brand, images: [url], listPrice?, via: 'shop' | 'reader' | 'address' } */

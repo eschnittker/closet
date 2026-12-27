@@ -300,3 +300,9 @@ body.bedside .nav { display: none; }
 
 /* inside a sheet the pinned action sits at the bottom of the sheet, not above the tab bar */
 .sheet .cta { bottom: -26px; padding-bottom: 26px; margin: 0 0 -26px; }
+
+/* ---- fabrics ---- */
+.fabric-card { padding: 14px; background: var(--sage); border-radius: 5px; }
+.fabric-card .btn { background: var(--canvas); }
+.stats.mat button { display: block; text-align: center; min-height: 44px; } .stats.mat button + button { border-left: 1px solid var(--seam); }
+.tabs { -webkit-overflow-scrolling: touch; }
