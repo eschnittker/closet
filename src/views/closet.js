@@ -121,6 +121,7 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
 // ---- A piece's own page ------------------------------------------------------
 export function showItem(it) {
   const wears = it.wears?.length || 0;
+  const cost = it.price != null ? it.price : it.listPrice || null;
   const set = async (patch) => { Object.assign(it, patch); await putItem(it); await reload(); render(); };
   const s = sheet(h('div', { class: 'detail' },
     h('span', { class: 'tile tall' }, visual(it),
@@ -131,8 +132,10 @@ export function showItem(it) {
     h('div', { class: 'stats' },
       h('div', {}, h('span', {}, 'Wears'), h('b', {}, wears)),
       // Cost per wear only when both the price and at least one logged wear are known.
-      h('div', {}, h('span', {}, 'Cost per wear'), h('b', {}, it.price && wears ? money(Math.round((it.price / wears) * 100) / 100) : '—')),
-      h('div', {}, h('span', {}, 'Paid'), h('b', {}, it.price ? money(it.price) : '—'))),
+      h('div', {}, h('span', {}, 'Cost per wear'), h('b', {}, cost && wears ? (it.price != null ? '' : '≈ ') + money(Math.round((cost / wears) * 100) / 100) : '—')),
+      h('div', {}, h('span', {}, it.price != null ? 'Paid' : it.listPrice ? 'Listed' : 'Paid'), h('b', {}, cost != null && cost !== false ? money(cost) : '—'))),
+    cost && !wears ? h('p', { class: 'fine' }, 'Cost per wear appears after the first wear you log.') : null,
+    it.price == null && it.listPrice ? h('p', { class: 'fine' }, 'That is the shop’s listed price, not what you paid. Add what you paid under Edit.') : null,
     it.note && h('p', { class: 'quote' }, `“${it.note}”`),
     (it.affiliate || it.link) && h('div', { class: 'row between linkrow' },
       h('a', { class: 'link', href: it.affiliate || it.link, target: '_blank', rel: 'noopener' }, it.affiliate ? 'Your link for this piece' : 'Product page', icon('next')),
@@ -143,7 +146,8 @@ export function showItem(it) {
       : h('button', { class: 'btn primary', disabled: !!it.hamper, onclick: () => { s.close(); S.subject = it.id; go('looks'); } }, icon('hanger'), `Style this ${TYPES[it.sub]?.label.split(' /')[0].toLowerCase() || 'piece'}`),
     h('div', { class: 'row between' },
       h('button', { class: 'link', onclick: async () => { await set({ hamper: !it.hamper }); s.close(); toast(it.hamper ? 'In the hamper. Left out until it is clean.' : 'Fresh out of the laundry.'); } }, it.hamper ? 'Back from the laundry' : 'Send to the hamper'),
-      h('button', { class: 'link', onclick: () => { s.close(); editItem(it); } }, 'Edit'))), { wide: true });
+      h('button', { class: 'link', onclick: () => { s.close(); editItem(it); } }, 'Edit')),
+    h('button', { class: 'link quiet', onclick: () => { s.close(); letGo([it]); } }, 'Let it go: donate, sell or delete')), { wide: true });
 }
 
 // ---- Inbox review tray -------------------------------------------------------
@@ -237,13 +241,59 @@ export function addSheet() {
       h('button', { class: 'link', onclick: () => { S.settings = saveSettings({ hideSample: !S.settings.hideSample }); s.close(); render(); toast(S.settings.hideSample ? 'Examples hidden. Bring them back here any time.' : 'Examples are back.'); } }, S.settings.hideSample ? 'Show the examples' : 'Hide the examples')) : null));
 }
 
+// ---- Letting go ----------------------------------------------------------------
+// One question, three answers. Donate and Sell move the piece into the bag (out of looks, history kept, undoable);
+// Remove is for things that were never really in the closet.
+export function letGo(pieces, after) {
+  const n = pieces.length, what = n === 1 ? display(pieces[0]) : `${n} pieces`;
+  const move = async (out, msg) => { for (const it of pieces) { it.out = out; it.hamper = false; await putItem(it); } s.close(); await reload(); render(); after?.(); toast(msg); };
+  const s = sheet(h('div', { class: 'stack' },
+    h('h2', { class: 'title sm' }, 'Let it go'), h('p', { class: 'sub' }, what),
+    h('button', { class: 'btn', onclick: () => move('donate', `In the donate pile. Tick ${n === 1 ? 'it' : 'them'} off in the bag once ${n === 1 ? 'it has' : 'they have'} left.`) }, 'Donate'),
+    h('button', { class: 'btn', onclick: () => move('sell', `In the sell pile. Find ${n === 1 ? 'it' : 'them'} in the bag.`) }, 'Sell'),
+    h('p', { class: 'fine' }, 'Both leave your looks straight away and wait in the bag until they have really gone. You can put anything back.'),
+    h('hr', { class: 'rule' }),
+    h('button', { class: 'link danger', onclick: async (e) => {
+      if (!e.currentTarget.dataset.sure) { e.currentTarget.dataset.sure = 1; e.currentTarget.textContent = `Tap again to delete ${n === 1 ? 'it' : `all ${n}`} for good`; return; }
+      for (const it of pieces) await delItem(it.id);
+      s.close(); await reload(); render(); after?.(); toast(n === 1 ? 'Deleted.' : `${n} pieces deleted.`);
+    } }, 'Delete from the app'),
+    h('p', { class: 'fine' }, 'For a return, a duplicate or something that was never yours. This also erases its wear history.')));
+}
+
+const listing = (it) => [display(it) + (it.source ? ` by ${it.source}` : ''), it.colorName && `Colour: ${it.colorName}`, it.size && `Size: ${it.size}`, it.fiber && `Fabric: ${it.fiber}`,
+  it.wears?.length ? `Worn ${it.wears.length} time${it.wears.length === 1 ? '' : 's'}.` : 'Barely worn.', it.link && `Original listing: ${it.link}`].filter(Boolean).join('\n');
+
+// The bag: a checklist of what is leaving, split into donate and sell.
+function bagSheet() {
+  const box = h('div', { class: 'stack' });
+  const s = sheet(box, { wide: true });
+  const paint = () => {
+    const bag = S.items.filter((i) => i.out && !i.gone);
+    if (!bag.length) { s.close(); return; }
+    const row = (it) => h('div', { class: 'bagrow' }, h('span', { class: 'tile' }, visual(it, { decorative: true })),
+      h('div', {}, h('b', {}, display(it)), h('span', { class: 'fine' }, [it.source, it.price && money(it.price)].filter(Boolean).join(' · ')),
+        h('div', { class: 'row' },
+          h('button', { class: 'link', onclick: async () => { it.gone = new Date().toISOString().slice(0, 10); await putItem(it); await reload(); paint(); render(); } }, it.out === 'sell' ? 'Sold' : 'Donated'),
+          it.out === 'sell' && h('button', { class: 'link quiet', onclick: async (e) => { try { await navigator.clipboard.writeText(listing(it)); e.currentTarget.textContent = 'Copied'; } catch { toast('Copy is not available here.'); } } }, 'Copy listing text'),
+          h('button', { class: 'link quiet', onclick: async () => { it.out = null; await putItem(it); await reload(); paint(); render(); toast('Back in your closet.'); } }, 'Put back'))));
+    const pile = (out, title, hint) => { const l = bag.filter((i) => i.out === out); return l.length ? [h('p', { class: 'label' }, `${title} · ${l.length}`), h('p', { class: 'fine' }, hint), ...l.map(row)] : []; };
+    box.replaceChildren(h('h2', { class: 'title sm' }, 'The bag'),
+      ...pile('donate', 'To donate', 'Tick each off once it has left the house.'),
+      ...pile('sell', 'To sell', 'Copy the listing text into Vinted, Depop or wherever you sell.'));
+  };
+  paint();
+}
+
 // ---- The catalogue -------------------------------------------------------------
 const GROUPS = [['all', 'All'], ['clothes', 'Clothes'], ['shoes', 'Shoes'], ['accessory', 'Accessories']];
 const groupOf = (it) => (catOf(it) === 'shoes' ? 'shoes' : ['bag', 'accessory'].includes(catOf(it)) ? 'accessory' : 'clothes');
 
 export function closetView() {
-  const items = S.items.filter((i) => !i.pending && !(i.sample && S.settings.hideSample));
+  const items = S.items.filter((i) => !i.pending && !i.out && !(i.sample && S.settings.hideSample));
   const pending = S.items.filter((i) => i.pending);
+  const bag = S.items.filter((i) => i.out && !i.gone);
+  const sel = S.select;
   const onlySample = items.length > 0 && items.every((i) => i.sample);
   const hiddenSample = S.settings.hideSample && S.items.some((i) => i.sample);
   const hamper = items.filter((i) => i.hamper);
@@ -255,14 +305,18 @@ export function closetView() {
     h('div', { class: 'row between' }, h('h1', { class: 'title' }, 'My closet'), onlySample || hiddenSample
       ? h('button', { class: 'link', onclick: addSheet }, onlySample ? 'Sample closet · Add your own' : `${items.length} piece${items.length === 1 ? '' : 's'} · Add`)
       : h('span', { class: 'sub' }, `${items.length} piece${items.length === 1 ? '' : 's'}`)),
+    bag.length ? h('button', { class: 'banner', onclick: bagSheet }, h('b', {}, 'The bag'), h('span', { class: 'fine' }, [['donate', 'to donate'], ['sell', 'to sell']].map(([o, l]) => { const c = bag.filter((i) => i.out === o).length; return c ? `${c} ${l}` : null; }).filter(Boolean).join(' · ') + ' · tap to tick them off')) : null,
     pending.length ? h('button', { class: 'banner', onclick: reviewInbox }, h('b', {}, `${pending.length} finds from your inbox`), h('span', { class: 'fine' }, 'Tap to say what you still own')) : null,
     hamper.length ? h('div', { class: 'banner' }, h('div', { class: 'row between' }, h('b', {}, `${hamper.length} in the hamper`),
       h('button', { class: 'link', onclick: async () => { for (const i of hamper) { i.hamper = false; await putItem(i); } await reload(); render(); toast('Fresh out of the laundry.'); } }, 'All clean'))) : null,
-    h('div', { class: 'tabs' }, ...GROUPS.map(([g, l]) => h('button', { class: S.filter === g ? 'on' : '', onclick: () => { S.filter = g; render(); } }, l))),
+    h('div', { class: 'tabs' }, ...GROUPS.map(([g, l]) => h('button', { class: S.filter === g ? 'on' : '', onclick: () => { S.filter = g; render(); } }, l)),
+      items.length ? h('button', { class: 'selbtn', onclick: () => { S.select = sel ? null : new Set(); render(); } }, sel ? 'Done' : 'Select') : null),
+    sel ? h('p', { class: 'fine' }, 'Tap the pieces you are done with, then choose what happens to them.') : null,
     todo ? h('p', { class: 'fine' }, `${todo} waiting for a photo${S.settings.photosOnly ? ', and left out of looks until then' : ''}. Tap one to photograph it.`) : null,
     shown.length
-      ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card', onclick: () => (needsPhoto(it) && !it.ref ? startAdd(it) : showItem(it)) },
-        h('span', { class: 'tile' + (needsPhoto(it) ? (it.ref ? ' hasref' : ' todo') : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo')),
+      ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card' + (sel?.has(it.id) ? ' picked' : ''), 'aria-pressed': sel ? String(sel.has(it.id)) : null, onclick: () => { if (sel) { sel.has(it.id) ? sel.delete(it.id) : sel.add(it.id); return render(); } needsPhoto(it) && !it.ref ? startAdd(it) : showItem(it); } },
+        h('span', { class: 'tile' + (needsPhoto(it) ? (it.ref ? ' hasref' : ' todo') : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), sel?.has(it.id) && h('span', { class: 'tick' }, icon('check')), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo')),
         h('b', {}, display(it)), it.sample && h('span', { class: 'eg' }, 'Example'), h('span', { class: 'm' }, [it.source, it.colorName].filter(Boolean).join(' · ') || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
-      : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: addSheet }, icon('plus'), 'Add your own')));
+      : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: addSheet }, icon('plus'), 'Add your own')),
+    sel && sel.size ? h('div', { class: 'cta selbar' }, h('button', { class: 'btn primary', onclick: () => letGo(items.filter((i) => sel.has(i.id)), () => { S.select = null; render(); }) }, `Let go of ${sel.size} piece${sel.size === 1 ? '' : 's'}`)) : null);
 }

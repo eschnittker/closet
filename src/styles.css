@@ -219,3 +219,11 @@ body.bedside .nav { display: none; }
 .tile.hasref { padding: 0; overflow: hidden; } .tile.hasref .refshot { border-radius: 6px; }
 .tile.tall:has(.refshot) { padding: 0; overflow: hidden; }
 .linkrow { border-top: 1px solid var(--seam); padding-top: 4px; }
+
+/* ---- letting go ---- */
+.selbtn { margin-left: auto; color: var(--oxblood) !important; font-weight: 700 !important; }
+.card.picked .tile { outline: 2px solid var(--oxblood); outline-offset: -2px; }
+.card .tile > .tick { position: absolute; right: 8px; top: 8px; background: var(--oxblood); }
+.selbar { margin: 0; }
+.bagrow { display: grid; grid-template-columns: 76px 1fr; gap: 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--seam); }
+.bagrow .tile { aspect-ratio: 1; margin: 0; padding: 6px; } .bagrow b { display: block; font: 700 15px/1.25 var(--body); } .bagrow .row { gap: 4px 16px; }

@@ -8,13 +8,13 @@ export const S = {
   look: { key: '', idx: 0, picked: {} }, shuffle: 0,
   pin: null,          // a piece every suggested look must include ("Style this piece")
   subject: null,      // the piece the Looks tab is about
-  filter: 'all', bedside: false,
+  filter: 'all', bedside: false, select: null,
 };
 
 let renderFn = () => {};
 export const onRender = (fn) => { renderFn = fn; };
 export const render = () => renderFn();
-export const go = (tab) => { S.tab = tab; S.bedside = false; render(); window.scrollTo(0, 0); };
+export const go = (tab) => { S.tab = tab; S.bedside = false; S.select = null; render(); window.scrollTo(0, 0); };
 
 export async function reload() {
   S.items = await allItems();
@@ -28,7 +28,7 @@ export async function refreshContext() {
 }
 
 // Pieces the stylist may use: confirmed, not put away, and (by default) photographed. The sample closet is exempt.
-export const live = () => S.items.filter((i) => !i.pending && !i.archived && !i.hamper && !(i.sample && S.settings.hideSample) && (i.img || i.sample || !S.settings.photosOnly));
+export const live = () => S.items.filter((i) => !i.pending && !i.archived && !i.out && !i.hamper && !(i.sample && S.settings.hideSample) && (i.img || i.sample || !S.settings.photosOnly));
 export const byId = (id) => S.items.find((i) => i.id === id);
 export const resolve = (slotIds) => Object.fromEntries(Object.entries(slotIds || {}).map(([k, id]) => [k, byId(id)]).filter(([, v]) => v));
 export const idsOf = (slots) => Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, v.id]));
