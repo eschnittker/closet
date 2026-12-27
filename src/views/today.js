@@ -81,7 +81,7 @@ function receipt(ctx, outfit) {
       h('ul', { class: 'lines' }, ...outfit.items.map((i) => h('li', {}, h('span', { class: 'thumb' }, visual(i)), display(i), h('span', { class: 'mono' }, 'Owned')))),
       h('hr', { class: 'dash' }), h('div', { class: 'total' }, h('b', {}, 'New spending'), h('strong', {}, '$0.00')), h('hr', { class: 'dash' }),
       h('p', { class: 'label', style: { color: 'var(--oxblood)' } }, 'See you in the morning!'),
-      h('i', { class: 'barcode' }), h('p', { class: 'mono' }, `FM · ${mm}${dd} · AY`)),
+      h('i', { class: 'barcode' }), h('p', { class: 'mono' }, `FM · ${mm}${dd} · SV`)),
     h('button', { class: 'btn primary', onclick: () => s.close() }, 'View outfit'),
   ], { full: true });
 }

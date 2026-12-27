@@ -1,4 +1,4 @@
-# Already Yours
+# Selvedge
 
 Fewer clothes, more outfits. A closet app that treats what you own like a boutique where everything is already paid for. Installable web app for iPhone and iPad; all data stays on the device.
 
@@ -42,4 +42,4 @@ Deploys as a static site (GitHub Pages workflow included). The optional calendar
 
 Closet, photos, comfort notes and cycle dates are stored only on the device. What leaves it: a product link you choose to add from (sent to Microlink to read the page and to images.weserv.nl to fetch its photo), town coordinates to Open-Meteo for weather, the calendar link through the proxy if you add one, fonts from Google Fonts, and a one-time download of the cut-out model from `staticimgly.com` (`@imgly/background-removal`, AGPL).
 
-Visual direction: the "Already Yours" mobile design guide (buttercream, oxblood, olive; Fraunces, Manrope, DM Sans, DM Mono; upright flat lay on a 354 × 338 canvas).
+Visual direction: the original "Already Yours" mobile design guide (the app has since been renamed Selvedge) (buttercream, oxblood, olive; Fraunces, Manrope, DM Sans, DM Mono; upright flat lay on a 354 × 338 canvas).

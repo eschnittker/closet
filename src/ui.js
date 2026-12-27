@@ -1,4 +1,4 @@
-// Small DOM helpers and shared pieces of the "Already Yours" look.
+// Small DOM helpers and shared pieces of the Selvedge look.
 import { garmentSvg } from './garments.js';
 import { photoUrl, refUrl } from './store.js';
 
@@ -31,7 +31,7 @@ export const ICON = {
   bow: `<svg viewBox="0 0 48 34" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 15c-4-7-13-11-18-9-3 1.200-2 6 1 9s11 3 17 0z"/><path d="M24 15c4-7 13-11 18-9 3 1.200 2 6-1 9s-11 3-17 0z"/><path d="M24 15c-3 4-8 10-13 15M24 15c3 4 8 10 13 15M22 14.500c-2 4-3 9-3 15M26 14.500c2 4 3 9 3 15"/><ellipse cx="24" cy="14.800" rx="2.400" ry="2.800" fill="currentColor" stroke="none"/></svg>`,
 };
 export const icon = (name, cls = 'ic') => h('span', { class: cls, html: ICON[name] });
-export const wordmark = () => h('span', { class: 'wordmark' }, icon('bow', 'bow'), 'Already Yours');
+export const wordmark = () => h('span', { class: 'wordmark' }, icon('bow', 'bow'), 'Selvedge');
 
 // A piece of clothing: its photo if it has one, a drawn stand-in if not.
 export function visual(it, { decorative } = {}) {
