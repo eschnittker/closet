@@ -3,7 +3,7 @@ import { h, visual, sheet, seg, toast, wordmark, icon } from '../ui.js';
 import { S, render, reload, go } from '../state.js';
 import { TYPES, CATS, catOf, nameOf } from '../engine.js';
 import { colorFamily, PALETTE } from '../color.js';
-import { putItem, delItem, newItem, saveSettings, importAll, refUrl } from '../store.js';
+import { putItem, delItem, newItem, saveSettings, importAll, refUrl, exportAll } from '../store.js';
 import { garmentSvg } from '../garments.js';
 import { processPhoto } from '../cutout.js';
 import { lookUp, fetchPhoto, shrink } from '../link.js';
@@ -31,6 +31,8 @@ export function startAdd(forItem) {
         const r = await processPhoto(files[i], (m) => { status.textContent = `Photo ${i + 1} of ${files.length} · ${m}`; });
         if (!r.cut) uncut++;
         done.push(r);
+        // Saved as a draft the moment it is ready, so closing the app mid-batch loses nothing.
+        if (!forItem) { r.item = newItem('tee', { img: r.blob, cut: r.cut, color: r.color, draft: true, unsorted: true }); await putItem(r.item); }
       } catch (e) { console.error(e); }
     }
     s.close();
@@ -40,16 +42,18 @@ export function startAdd(forItem) {
       Object.assign(forItem, { img: done[0].blob, cut: done[0].cut, color: done[0].color, sample: false, photoFrom: null });
       await putItem(forItem); await reload(); render(); return editItem(forItem);
     }
-    tagQueue(done.map((r) => newItem('tee', { img: r.blob, cut: r.cut, color: r.color, draft: true })));
+    await reload(); render();
+    tagQueue(done.map((r) => r.item));
   };
   document.body.append(input); input.click();
 }
 
-function tagQueue(queue) {
+// Tag a run of new pieces one by one. Stopping part-way keeps the rest as drafts ("Resume N photos").
+export function tagQueue(queue) {
   const next = async () => {
     const it = queue.shift();
     if (!it) { await reload(); render(); return toast('Added to your closet.'); }
-    editItem(it, { isNew: true, remaining: queue.length, onDone: next });
+    editItem(it, { isNew: true, remaining: queue.length, onDone: next, onLater: async () => { await reload(); render(); toast(queue.length + 1 > 1 ? `${queue.length + 1} photos saved for later.` : 'Saved for later.'); } });
   };
   next();
 }
@@ -69,7 +73,7 @@ function typePicker(it, onpick) {
   return grid;
 }
 
-export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
+export function editItem(it, { isNew, remaining = 0, onDone, onLater } = {}) {
   const draft = { ...it };
   let picked = !isNew;
   const preview = h('div', { class: 'preview' }, visual(draft));
@@ -93,10 +97,10 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
     paintDials(); repaint(); save.disabled = false;
   });
   const save = h('button', { class: 'btn primary', disabled: !picked, onclick: async () => {
-    delete draft.draft; Object.assign(it, draft);
+    delete draft.draft; Object.assign(it, draft); delete it.draft; delete it.unsorted;
     await putItem(it); s.close();
     if (onDone) onDone(); else { await reload(); render(); }
-  } }, isNew ? (remaining ? `Save · ${remaining} more` : 'Save') : 'Save');
+  } }, isNew ? (remaining ? `Save & next · ${remaining} more` : 'Save') : 'Save');
 
   const body = h('div', { class: 'edit' },
     h('h2', { class: 'title sm' }, isNew ? (draft.name && !draft.img ? `What is the ${draft.name}?` : 'What is it?') : 'Edit this piece'),
@@ -113,7 +117,9 @@ export function editItem(it, { isNew, remaining = 0, onDone } = {}) {
         h('label', { class: 'f' }, 'Your affiliate or shop link, if you have one', text('affiliate', 'https://…', { type: 'url', inputMode: 'url' })),
         h('label', { class: 'f' }, 'Price paid', text('price', draft.listPrice ? `Listed at ${draft.listPrice} today. What did you pay?` : 'e.g. 228', { type: 'number', min: 0, step: '0.01', inputMode: 'decimal' })),
         h('label', { class: 'f' }, 'A note in your own words', text('note', 'e.g. Lovely, but what goes over it?')))),
-    isNew && h('button', { class: 'link quiet', onclick: () => { s.close(); onDone?.(); } }, 'Skip this one'),
+    isNew && h('div', { class: 'row between' },
+      onLater ? h('button', { class: 'link quiet', onclick: () => { s.close(); onLater(); } }, 'Finish later') : h('span'),
+      h('button', { class: 'link quiet', onclick: async () => { if (it.unsorted) await delItem(it.id); s.close(); onDone?.(); } }, it.unsorted ? 'Discard this photo' : 'Skip this one')),
     save,
     !isNew && h('div', { class: 'row between' },
       h('button', { class: 'link', onclick: () => { s.close(); startAdd(it); } }, it.img ? 'Retake photo' : 'Add photo'),
@@ -167,20 +173,28 @@ function reviewInbox() {
   const queue = S.items.filter((i) => i.pending);
   const card = h('div', { class: 'review' });
   const s = sheet(card);
+  let last = null;
+  const undo = async () => { const back = { ...last.it, pending: true }; await putItem(back); queue.unshift(back); last = null; show(); };
   const show = () => {
     const it = queue[0];
-    if (!it) { s.close(); reload().then(render); return toast('Tray reviewed.'); }
-    const decide = async (keep) => { queue.shift(); if (keep === true) { it.pending = false; await putItem(it); } else if (keep === false) await delItem(it.id); show(); };
+    if (!it) {
+      if (!last) { s.close(); reload().then(render); return toast('All reviewed.'); }
+      card.replaceChildren(h('h2', { class: 'title sm' }, 'All reviewed'), h('button', { class: 'link', onclick: undo }, `Undo “${last.word}” for ${display(last.it)}`),
+        h('button', { class: 'btn primary', onclick: () => { s.close(); reload().then(render); } }, 'Done'));
+      return reload().then(render);
+    }
+    const decide = async (keep, word) => { queue.shift(); last = { it: { ...it }, word }; if (keep === true) { it.pending = false; await putItem(it); } else if (keep === false) await delItem(it.id); show(); };
     card.replaceChildren(
       h('p', { class: 'eyebrow' }, `From your inbox · ${queue.length} left`),
       h('span', { class: 'tile tall' }, visual(it)),
       h('h2', { class: 'title sm' }, display(it)),
       h('p', { class: 'sub' }, [it.source, it.bought, it.price != null && money(it.price), it.refunded ? 'a refund email was found' : it.maybeReturned && 'may have been returned'].filter(Boolean).join(' · ')),
       it.ref && h('p', { class: 'fine' }, 'Shop photo, to help you recognise it.' + (it.refNote ? ' ' + it.refNote : '')),
-      h('button', { class: 'btn primary', onclick: () => decide(true) }, 'Still own it'),
+      h('button', { class: 'btn primary', onclick: () => decide(true, 'Still own it') }, 'Still own it'),
       h('div', { class: 'grid2', style: { width: '100%' } },
-        h('button', { class: 'btn small', onclick: () => decide(false) }, 'Returned'),
-        h('button', { class: 'btn small', onclick: () => decide(false) }, 'It was a gift')),
+        h('button', { class: 'btn small', onclick: () => decide(false, 'Returned') }, 'Returned'),
+        h('button', { class: 'btn small', onclick: () => decide(false, 'A gift') }, 'It was a gift')),
+      last && h('button', { class: 'link', onclick: undo }, `Undo “${last.word}” for ${display(last.it)}`),
       h('button', { class: 'link quiet', onclick: () => decide(null) }, 'Unsure, ask me later'));
   };
   show();
@@ -293,11 +307,17 @@ export function addSheet() {
     h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(); } }, icon('plus'), 'Take or choose a photo'),
     h('button', { class: 'btn', onclick: () => { s.close(); linkSheet(); } }, 'Add from a shop link'),
     h('button', { class: 'btn', onclick: () => { s.close(); receiptSheet(); } }, 'Scan a paper receipt'),
-    h('button', { class: 'btn', onclick: () => { if (pending) { s.close(); reviewInbox(); } else file.click(); } }, pending ? `Review my order list · ${pending} to check` : 'Review my order list'),
-    !pending && h('p', { class: 'fine' }, 'Choose the order-list file you were sent. Each piece gets one question: do you still own it?'), file,
+    h('button', { class: 'btn', onclick: () => { if (pending) { s.close(); reviewInbox(); } else file.click(); } }, pending ? `Review ${pending} purchase${pending === 1 ? '' : 's'}` : 'Import order file'),
+    !pending && h('p', { class: 'fine' }, 'Choose the order file you were sent. Each purchase gets one question: do you still own it?'), file,
     hasSample ? h('hr', { class: 'rule' }) : null,
     hasSample ? h('div', { class: 'row between' }, h('span', { class: 'fine' }, S.settings.hideSample ? 'The example pieces are hidden.' : 'Pieces marked “Example” are not yours.'),
       h('button', { class: 'link', onclick: () => { S.settings = saveSettings({ hideSample: !S.settings.hideSample, sampleChoice: true }); s.close(); render(); toast(S.settings.hideSample ? 'Examples hidden. Bring them back here any time.' : 'Examples are back.'); } }, S.settings.hideSample ? 'Show the examples' : 'Hide the examples')) : null));
+}
+
+export async function downloadBackup() {
+  const b = await exportAll();
+  const a = h('a', { href: URL.createObjectURL(b), download: `selvedge-closet-${new Date().toISOString().slice(0, 10)}.json` });
+  document.body.append(a); a.click(); a.remove();
 }
 
 // ---- Letting go ----------------------------------------------------------------
@@ -349,7 +369,11 @@ const GROUPS = [['all', 'All'], ['clothes', 'Clothes'], ['shoes', 'Shoes'], ['ac
 const groupOf = (it) => (catOf(it) === 'shoes' ? 'shoes' : ['bag', 'accessory'].includes(catOf(it)) ? 'accessory' : 'clothes');
 
 export function closetView() {
-  const items = S.items.filter((i) => !i.pending && !i.out && !(i.sample && S.settings.hideSample));
+  const items = S.items.filter((i) => !i.pending && !i.unsorted && !i.out && !(i.sample && S.settings.hideSample));
+  const drafts = S.items.filter((i) => i.unsorted);
+  const mine = S.items.filter((i) => !i.sample && !i.pending && !i.unsorted);
+  // Offer a backup once there is real work to lose, and again after another ten pieces.
+  const nudge = mine.length >= 3 && mine.length >= (S.settings.backupCount ?? 0) + (S.settings.backupCount == null ? 0 : 10);
   const pending = S.items.filter((i) => i.pending);
   const bag = S.items.filter((i) => i.out && !i.gone);
   const sel = S.select;
@@ -365,7 +389,11 @@ export function closetView() {
       ? h('button', { class: 'link', onclick: addSheet }, onlySample ? 'Sample closet · Add your own' : `${items.length} piece${items.length === 1 ? '' : 's'} · Add`)
       : h('span', { class: 'sub' }, `${items.length} piece${items.length === 1 ? '' : 's'}`)),
     bag.length ? h('button', { class: 'banner', onclick: bagSheet }, h('b', {}, 'The bag'), h('span', { class: 'fine' }, [['donate', 'to donate'], ['sell', 'to sell']].map(([o, l]) => { const c = bag.filter((i) => i.out === o).length; return c ? `${c} ${l}` : null; }).filter(Boolean).join(' · ') + ' · tap to tick them off')) : null,
-    pending.length ? h('button', { class: 'banner', onclick: reviewInbox }, h('b', {}, `${pending.length} finds from your inbox`), h('span', { class: 'fine' }, 'Tap to say what you still own')) : null,
+    pending.length ? h('button', { class: 'banner', onclick: reviewInbox }, h('b', {}, `Review ${pending.length} purchase${pending.length === 1 ? '' : 's'}`), h('span', { class: 'fine' }, 'Tap to say what you still own')) : null,
+    drafts.length ? h('button', { class: 'banner', onclick: () => tagQueue([...drafts]) }, h('b', {}, `Resume ${drafts.length} photo${drafts.length === 1 ? '' : 's'}`), h('span', { class: 'fine' }, 'Cut out and waiting for you to say what they are')) : null,
+    nudge ? h('div', { class: 'banner' }, h('b', {}, 'Back up my closet'), h('span', { class: 'fine' }, 'Saved in this browser. Export a copy to keep it safe or use it on another device.'),
+      h('div', { class: 'row' }, h('button', { class: 'link', onclick: async () => { await downloadBackup(); S.settings = saveSettings({ backupAt: Date.now(), backupCount: mine.length }); render(); } }, 'Export a copy'),
+        h('button', { class: 'link quiet', onclick: () => { S.settings = saveSettings({ backupCount: mine.length }); render(); } }, 'Later'))) : null,
     hamper.length ? h('div', { class: 'banner' }, h('div', { class: 'row between' }, h('b', {}, `${hamper.length} in the hamper`),
       h('button', { class: 'link', onclick: async () => { for (const i of hamper) { i.hamper = false; await putItem(i); } await reload(); render(); toast('Fresh out of the laundry.'); } }, 'All clean'))) : null,
     h('div', { class: 'tabs' }, ...GROUPS.map(([g, l]) => h('button', { class: S.filter === g ? 'on' : '', onclick: () => { S.filter = g; render(); } }, l)),

@@ -9,12 +9,15 @@ export const S = {
   pin: null,          // a piece every suggested look must include ("Style this piece")
   subject: null,      // the piece the Looks tab is about
   filter: 'all', bedside: false, select: null,
+  preview: null,      // an exact look on show before it is chosen: { date, slots: {slot: id}, name, editing?, switched? }
+  browse: false,      // looking at other suggestions while a plan is saved
+  undo: null,         // the plan that the last save replaced: { date, plan }
 };
 
 let renderFn = () => {};
 export const onRender = (fn) => { renderFn = fn; };
 export const render = () => renderFn();
-export const go = (tab) => { S.tab = tab; S.bedside = false; S.select = null; render(); window.scrollTo(0, 0); };
+export const go = (tab) => { if (tab !== 'tomorrow') { S.preview = null; S.browse = false; } S.tab = tab; S.bedside = false; S.select = null; render(); window.scrollTo(0, 0); };
 
 export async function reload() {
   S.items = await allItems();
@@ -30,7 +33,9 @@ export async function refreshContext() {
 }
 
 // Pieces the stylist may use: confirmed, not put away, and (by default) photographed. The sample closet is exempt.
-export const live = () => S.items.filter((i) => !i.pending && !i.archived && !i.out && !i.hamper && !(i.sample && S.settings.hideSample) && (i.img || i.sample || !S.settings.photosOnly));
+// 'unsorted' marks a photo that is cut out but not yet named (a resumable draft). The older 'draft' flag was
+// left on saved pieces by an earlier version, so it is deliberately ignored.
+export const live = () => S.items.filter((i) => !i.pending && !i.unsorted && !i.archived && !i.out && !i.hamper && !(i.sample && S.settings.hideSample) && (i.img || i.sample || !S.settings.photosOnly));
 export const byId = (id) => S.items.find((i) => i.id === id);
 export const resolve = (slotIds) => Object.fromEntries(Object.entries(slotIds || {}).map(([k, id]) => [k, byId(id)]).filter(([, v]) => v));
 export const idsOf = (slots) => Object.fromEntries(Object.entries(slots).map(([k, v]) => [k, v.id]));
@@ -73,6 +78,10 @@ const entry = (date) => S.logs[date] || { date, plan: null, worn: null, verdict:
 
 export async function savePlan(date, outfit, name) {
   await putLog({ ...entry(date), plan: { slots: idsOf(outfit.slots), name, at: Date.now() } });
+  await reload();
+}
+export async function setPlan(date, plan) {
+  await putLog({ ...entry(date), plan: plan || null });
   await reload();
 }
 export async function clearPlan(date) {

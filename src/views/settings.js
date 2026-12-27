@@ -3,11 +3,14 @@ import { S, render, reload, refreshContext, go } from '../state.js';
 import { saveSettings, exportAll, importAll } from '../store.js';
 import { geocode, iso, cyclePhase } from '../context.js';
 import { loadSample, clearSample } from '../sample.js';
+import { downloadBackup } from './closet.js';
 
 const set = async (patch, ctx) => { S.settings = saveSettings(patch); if (ctx) await refreshContext(); render(); };
 
 export function settingsView() {
   const st = S.settings;
+  const relay = import.meta.env.BASE_URL === '/'; // the calendar relay only exists where the app is served from a domain root
+  const build = `Selvedge · build ${__BUILD__}`;
   const results = h('div', { class: 'results' });
   const city = h('input', { class: 'field', placeholder: 'City or ZIP', value: '' });
   const search = async () => {
@@ -38,13 +41,14 @@ export function settingsView() {
       h('div', { class: 'row' }, city, h('button', { class: 'btn auto small', onclick: search }, 'Find'), h('button', { class: 'btn auto small', onclick: here }, 'Use my location')), results,
       h('div', { class: 'row' }, h('span', {}, 'Units'), h('div', { class: 'seg' }, ...['F', 'C'].map((u) => h('button', { class: st.unit === u ? 'on' : '', onclick: () => set({ unit: u }) }, '°' + u))))),
 
-    h('div', { class: 'panel' }, h('h2', {}, 'Calendar'),
+    relay ? h('div', { class: 'panel' }, h('h2', {}, 'Calendar'),
       h('p', { class: 'fine' }, 'Optional. You can always choose the plan yourself when you pick how you want to feel. A calendar link only pre-selects it from your event titles.'),
       h('p', { class: 'fine' }, 'Before you paste a link, know what it is: a private iCal address lets anyone who has it read that whole calendar. Here is exactly where yours goes. It is stored only in this browser on this device. To read it, the app sends it to this app’s own small relay, which fetches the calendar from Google, iCloud or Outlook and passes it straight back without keeping it. Event titles are cached on this device for 30 minutes. The link is never included in a backup, a receipt or anything you export. To disconnect, clear the box and press Save: the link and the cached events are deleted. If a link was ever shared by mistake, reset it in Google Calendar settings.'),
-      h('p', { class: 'fine' }, import.meta.env.BASE_URL === '/' ? 'Try it with a test calendar first.' : 'On this address the relay is not running, so calendar links will not connect yet. Manual plans work as normal.'),
+      h('p', { class: 'fine' }, 'Try it with a test calendar first.'),
       h('div', { class: 'row' }, ics, h('button', { class: 'btn auto small', onclick: async () => { localStorage.removeItem('closet.ics'); await set({ ics: ics.value.trim() }, true); toast(S.calendar?.error ? 'Could not read that calendar.' : ics.value.trim() ? 'Calendar connected.' : 'Calendar removed.'); } }, 'Save')),
       Array.isArray(S.calendar) && h('p', { class: 'fine ok' }, `Connected · ${S.calendar.length} events read`),
-      S.calendar?.error && h('p', { class: 'fine warn' }, 'That link could not be read: ' + S.calendar.error)),
+      S.calendar?.error && h('p', { class: 'fine warn' }, 'That link could not be read: ' + S.calendar.error))
+      : h('div', { class: 'panel' }, h('h2', {}, 'Calendar'), h('p', { class: 'fine' }, 'Calendar linking is not available on this address yet. Choose the plan yourself with “Edit plan” on the first screen; nothing else is needed.')),
 
     h('div', { class: 'panel' }, h('h2', {}, 'Cycle'),
       h('p', { class: 'fine' }, 'Optional. It never changes a look by itself. On some days it reminds you that “Easy on my waist” is available, and you decide. Dates stay on this device.'),
@@ -65,9 +69,14 @@ export function settingsView() {
     h('div', { class: 'panel' }, h('h2', {}, 'Your data'),
       h('p', { class: 'fine' }, 'Your closet lives on this device only. Export a backup to move it to another device or keep it safe.'),
       h('div', { class: 'row' },
-        h('button', { class: 'btn auto small', onclick: async () => { const b = await exportAll(); const a = h('a', { href: URL.createObjectURL(b), download: `closet-${iso(new Date())}.json` }); a.click(); } }, 'Export backup'),
+        h('button', { class: 'btn auto small', onclick: async () => { await downloadBackup(); S.settings = saveSettings({ backupAt: Date.now() }); } }, 'Export backup'),
         h('button', { class: 'btn auto small', onclick: () => file.click() }, 'Import backup or inbox list'), file),
       h('div', { class: 'row' }, S.items.some((i) => i.sample)
         ? h('button', { class: 'link danger', onclick: async () => { await clearSample(); saveSettings({ sample: false }); await reload(); render(); toast('Sample closet removed.'); } }, 'Remove the sample closet')
-        : h('button', { class: 'link', onclick: async () => { await loadSample(); await reload(); render(); toast('Sample closet added.'); } }, 'Add the sample closet'))));
+        : h('button', { class: 'link', onclick: async () => { await loadSample(); await reload(); render(); toast('Sample closet added.'); } }, 'Add the sample closet'))),
+
+    h('div', { class: 'panel' }, h('h2', {}, 'About'),
+      h('div', { class: 'row between' }, h('span', { class: 'mono', id: 'build' }, build),
+        h('button', { class: 'link', onclick: async (e) => { try { await navigator.clipboard.writeText(build); e.currentTarget.textContent = 'Copied'; } catch { toast(build); } } }, 'Copy')),
+      h('p', { class: 'fine' }, 'This line identifies the version only. It contains nothing about your closet.')));
 }

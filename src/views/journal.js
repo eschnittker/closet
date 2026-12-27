@@ -14,7 +14,7 @@ const short = (d) => { const x = new Date(d + 'T12:00'); return `${MONTHS[x.getM
 // "Did it stay on?" One tap records the verdict; a reason is optional.
 function verdictCard(l) {
   const slots = resolve(l.worn || l.plan.slots);
-  if (Object.keys(slots).length < 2) return null;
+  if (!(slots.dress || (slots.top && slots.bottom))) return null;
   const outfit = { slots, items: Object.values(slots) };
   const name = l.plan?.name || lookName(outfit, { date: l.date }, 0);
   const head = [h('h1', { class: 'title' }, 'Did it stay on?'), h('p', { class: 'sub' }, `${name} · ${short(l.date)}`), h('div', { class: 'stage', style: { maxWidth: '300px' } }, board(outfit, { mini: true }))];

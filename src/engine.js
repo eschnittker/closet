@@ -210,7 +210,7 @@ export function buildOutfit(closet, ctx, opts = {}) {
   const indoor = need.outer === 'required' && !covered;
   const score = items.reduce((a, i) => a + itemScore(i, ctx, need), 0) / items.length + h.s - (indoor ? 1.2 : 0);
   const flats = by('shoes').find((x) => ['flats', 'sneakers'].includes(x.sub) && x.id !== out.shoes?.id);
-  const lessons = lessonsFor(out, h, flats);
+  const lessons = lessonsFor(out, h, flats, ctx);
   return { slots: out, items, score, indoor, sig: SIG.map((k) => out[k]?.id || '').join('|'), lessons, lesson: lessons[0], context: contextFor(out, ctx, need, indoor) };
 }
 
@@ -280,7 +280,7 @@ const last = (it) => { const w = it.name ? it.name.replace(/\(.*\)/g, '').trim()
 
 // One visible styling detail and something to try in the mirror. Nothing here claims a fit, length or warmth
 // the closet does not record: each instruction says what to look at and what to do if it is not right.
-function lessonsFor(out, h, flats) {
+function lessonsFor(out, h, flats, ctx = {}) {
   const L = [], add = (key, slots, title, text) => L.push({ key, slots, title, text });
   const { dress, top, bottom, outer, shoes, bag, accessory } = out;
   const n = nameOf, fam = (i) => i.print || colorFamily(i.color);
@@ -288,10 +288,15 @@ function lessonsFor(out, h, flats) {
   if (dress && top) add('knit-over', ['top', 'dress'], `${cap(last(top))} over the dress, like a skirt`, `Pull the ${n(top)} over the ${n(dress)} so the dress reads as a skirt. Check that the dress sleeves lie flat underneath; if they bunch, skip this one.`);
   if (dress && outer?.sub === 'cardigan') add('cardi-length', ['outer', 'dress'], 'Cardigan with the bottom button open', `Leave the bottom button of the ${n(outer)} open and look at where it ends. It should stop about where the skirt starts to flare. If it runs longer, push the sleeves up to shorten the line.`);
   if (dress && outer && outer.sub !== 'cardigan') add('open-layer', ['outer', 'dress'], `${cap(last(outer))} worn open`, `Wear the ${n(outer)} open so a strip of the ${n(dress)} shows from collar to hem. Then button it and compare in the mirror. Keep whichever shows more of the dress.`);
-  if (top && bottom?.sub === 'skirt') add('tuck-skirt', ['top', 'bottom'], top.sub === 'sweater' ? 'Front tuck at the waistband' : 'Tucked in and bloused', top.sub === 'sweater'
+  // Asked for an easy waist: never tell her to tuck into the waistband.
+  const easy = ctx.comfort === 'waist';
+  if (easy && top && bottom) add('loose', ['top', 'bottom'], 'Worn loose, sleeves pushed up', ['sweater', 'shirt'].includes(top.sub)
+    ? `Leave the ${n(top)} loose over the ${n(bottom)} and push the sleeves up to show your wrists.`
+    : `Leave the ${n(top)} untucked over the ${n(bottom)}, so nothing sits at the waist.`);
+  if (!easy && top && bottom?.sub === 'skirt') add('tuck-skirt', ['top', 'bottom'], top.sub === 'sweater' ? 'Front tuck at the waistband' : 'Tucked in and bloused', top.sub === 'sweater'
     ? `Tuck just the front of the ${n(top)} into the ${n(bottom)} and leave the back out, so the waistband shows.`
     : `Tuck the ${n(top)} in all the way, then pull it up a finger's width so it blouses over the waistband of the ${n(bottom)}.`);
-  if (top && bottom && ['jeans', 'trousers'].includes(bottom.sub)) add('tuck-trouser', ['top', 'bottom'], top.sub === 'sweater' ? 'Front tuck, waistband showing' : /overall|dungaree/i.test(bottom.name || '') ? 'Under the bib' : top.sub === 'shirt' ? 'Tucked in, sleeves rolled' : 'Tucked in, waistband showing', top.sub === 'sweater' && !/overall|dungaree/i.test(bottom.name || '')
+  if (!easy && top && bottom && ['jeans', 'trousers'].includes(bottom.sub)) add('tuck-trouser', ['top', 'bottom'], top.sub === 'sweater' ? 'Front tuck, waistband showing' : /overall|dungaree/i.test(bottom.name || '') ? 'Under the bib' : top.sub === 'shirt' ? 'Tucked in, sleeves rolled' : 'Tucked in, waistband showing', top.sub === 'sweater' && !/overall|dungaree/i.test(bottom.name || '')
     ? `Tuck the front few inches of the ${n(top)} into the ${n(bottom)} and let the sides fall. You should be able to see the waistband in the mirror.`
     : /overall|dungaree/i.test(bottom.name || '') ? `Wear the ${n(top)} under the bib of the ${n(bottom)}. Try one strap undone and see which you prefer.`
       : top.sub === 'shirt' ? `Tuck the ${n(top)} into the ${n(bottom)}, then roll each sleeve twice.`

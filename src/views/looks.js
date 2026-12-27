@@ -1,6 +1,6 @@
 // Bring a piece back: one underworn piece, up to three different ways to wear it.
 import { h, board, visual, wordmark, icon } from '../ui.js';
-import { S, render, go, live, dayContext } from '../state.js';
+import { S, render, go, live, dayContext, idsOf } from '../state.js';
 import { suggest, lookName, lookRole, nameOf, catOf, TYPES } from '../engine.js';
 import { iso } from '../context.js';
 
@@ -41,7 +41,7 @@ export function looksView() {
     looks.length ? h('div', {}, ...looks.map((o, i) => h('button', {
       class: 'lookrow',
       // Open the look on Tomorrow with this piece pinned, ready to "Add to tomorrow".
-      onclick: () => { S.pin = subject.id; S.dayOffset = 1; S.look = { key: '', idx: 0, picked: {} }; S.wantIdx = i; go('tomorrow'); },
+      onclick: () => { S.dayOffset = 1; go('tomorrow'); S.preview = { date: ctx.date, slots: idsOf(o.slots), name: o.name || lookName(o, ctx, i) }; render(); },
     }, board(o, { mini: true }),
       h('div', {}, h('p', { class: 'eyebrow' }, `Look ${i + 1}`), h('h3', {}, o.name || lookName(o, ctx, i)), h('p', { class: 'sub' }, o.lesson.title), h('p', { class: 'fine' }, describe(o, subject) + (o.indoor ? ' · for indoors' : '')),
         h('span', { class: 'link' }, 'See the look', icon('next'))))))

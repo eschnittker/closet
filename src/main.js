@@ -8,7 +8,7 @@ import { journalView } from './views/journal.js';
 import { settingsView } from './views/settings.js';
 import { upgradeSample } from './sample.js';
 
-const TABS = [['tomorrow', null, 'home'], ['closet', 'Closet', 'hanger'], ['looks', 'Looks', 'looks'], ['journal', 'Journal', 'journal']];
+const TABS = [['tomorrow', 'Plan', 'cal'], ['closet', 'Closet', 'hanger'], ['looks', 'Looks', 'layers'], ['journal', 'Journal', 'journal']];
 const VIEWS = { tomorrow: todayView, closet: closetView, looks: looksView, journal: journalView, settings: settingsView };
 const root = document.getElementById('app');
 let seenDay = new Date().toDateString();
@@ -19,7 +19,7 @@ onRender(() => {
   const current = S.tab === 'settings' ? 'journal' : S.tab;
   const nav = h('nav', { class: 'nav', 'aria-label': 'Sections' }, h('div', { class: 'nav-in' },
     ...TABS.map(([id, label, ic]) => h('button', { class: current === id ? 'on' : '', 'aria-current': current === id ? 'page' : null, onclick: () => go(id) },
-      icon(ic), label || (S.dayOffset ? 'Tomorrow' : 'Today')))));
+      icon(ic), label))));
   root.replaceChildren(h('main', { class: 'page' + (S.tab === 'tomorrow' ? ' wide' : S.tab === 'closet' ? ' closet-page' : '') }, VIEWS[S.tab]()), nav);
 });
 

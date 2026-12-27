@@ -23,6 +23,7 @@ export const ICON = {
   hanger: svg('<path d="M12 8.5V7.6c1.2-.5 2-1.300 2-2.400a2 2 0 0 0-4 0"/><path d="M12 8.5 3.500 15.200c-.9.700-.4 2 .7 2h15.600c1.100 0 1.600-1.300.7-2z"/>'),
   looks: svg('<rect x="7" y="3.500" width="13" height="13" rx="1"/><path d="M4 7.500v12a1 1 0 0 0 1 1h12"/><path d="m8 14 3.500-3.500 3 3 2-2 3.500 3.500"/>'),
   journal: svg('<path d="M12 6.500C10.500 5 8 4.500 4 4.500v13c4 0 6.500.5 8 2 1.500-1.500 4-2 8-2v-13c-4 0-6.500.5-8 2zM12 6.500v13"/>'),
+  layers: svg('<path d="m12 4 8 4-8 4-8-4z"/><path d="m4 12 8 4 8-4M4 16l8 4 8-4"/>'),
   back: svg('<path d="m14.500 5-7 7 7 7"/>'), next: svg('<path d="m9.500 5 7 7-7 7"/>'),
   swap: svg('<path d="M5 8h13l-3-3M19 16H6l3 3"/>'), cal: svg('<rect x="4" y="5.500" width="16" height="14" rx="1.500"/><path d="M4 10h16M8.500 3.500v4M15.500 3.500v4M12 12.500v4M10 14.500h4"/>'),
   gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/>'),
@@ -31,7 +32,7 @@ export const ICON = {
   bow: `<svg viewBox="0 0 48 34" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 15c-4-7-13-11-18-9-3 1.200-2 6 1 9s11 3 17 0z"/><path d="M24 15c4-7 13-11 18-9 3 1.200 2 6-1 9s-11 3-17 0z"/><path d="M24 15c-3 4-8 10-13 15M24 15c3 4 8 10 13 15M22 14.500c-2 4-3 9-3 15M26 14.500c2 4 3 9 3 15"/><ellipse cx="24" cy="14.800" rx="2.400" ry="2.800" fill="currentColor" stroke="none"/></svg>`,
 };
 export const icon = (name, cls = 'ic') => h('span', { class: cls, html: ICON[name] });
-export const wordmark = () => h('span', { class: 'wordmark' }, icon('bow', 'bow'), 'Selvedge');
+export const wordmark = () => h('span', { class: 'wordmark' }, 'Selvedge');
 
 // A piece of clothing: its photo if it has one, a drawn stand-in if not.
 export function visual(it, { decorative } = {}) {
@@ -52,11 +53,34 @@ export function toast(msg) {
 }
 
 export function sheet(content, { wide, full } = {}) {
-  const close = () => { wrap.classList.add('closing'); setTimeout(() => wrap.remove(), 200); };
-  const wrap = h('div', { class: 'sheet-wrap' + (full ? ' full' : ''), onclick: (e) => { if (e.target === wrap) close(); } },
-    h('div', { class: 'sheet' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true' },
-      h('button', { class: 'sheet-x', 'aria-label': 'Close', onclick: close }, '×'), content));
+  const opener = document.activeElement;
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true;
+    document.removeEventListener('keydown', onKey, true);
+    wrap.classList.add('closing'); setTimeout(() => wrap.remove(), 200);
+    // Give focus back to whatever opened the sheet, if it is still on the page.
+    if (opener && document.contains(opener)) opener.focus({ preventScroll: true });
+  };
+  const box = h('div', { class: 'sheet' + (wide ? ' wide' : ''), role: 'dialog', 'aria-modal': 'true', tabindex: '-1' },
+    h('button', { class: 'sheet-x', 'aria-label': 'Close', onclick: close }, '×'), content);
+  const wrap = h('div', { class: 'sheet-wrap' + (full ? ' full' : ''), onclick: (e) => { if (e.target === wrap) close(); } }, box);
+  const focusables = () => [...box.querySelectorAll('button, [href], input:not([type=hidden]), select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter((e) => !e.disabled && e.offsetParent !== null);
+  const onKey = (e) => {
+    if (wrap !== [...document.querySelectorAll('.sheet-wrap')].pop()) return; // only the top sheet listens
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key !== 'Tab') return;
+    const f = focusables(); if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !box.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !box.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener('keydown', onKey, true);
   document.body.append(wrap);
+  // Name the dialog after its heading (set now and again once async content has replaced it).
+  const name = () => { const hd = box.querySelector('h1, h2, .r-mark'); if (hd) box.setAttribute('aria-label', hd.textContent.trim()); };
+  name(); new MutationObserver(name).observe(box, { childList: true, subtree: true });
+  box.focus({ preventScroll: true });
   return { close, el: wrap };
 }
 
