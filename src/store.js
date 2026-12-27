@@ -52,10 +52,18 @@ export function photoUrl(it) {
   return urls.get(it.id).url;
 }
 
+// A shop's photo of the piece on a model: good for recognising it, never used in a look.
+const refs = new Map();
+export function refUrl(it) {
+  if (!it.ref) return null;
+  if (!refs.has(it.id) || refs.get(it.id).blob !== it.ref) refs.set(it.id, { blob: it.ref, url: URL.createObjectURL(it.ref) });
+  return refs.get(it.id).url;
+}
+
 // ---- Backup --------------------------------------------------------------
 const toDataUrl = (blob) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(blob); });
 export async function exportAll() {
-  const items = await Promise.all((await allItems()).map(async (i) => ({ ...i, img: i.img ? await toDataUrl(i.img) : null })));
+  const items = await Promise.all((await allItems()).map(async (i) => ({ ...i, img: i.img ? await toDataUrl(i.img) : null, ref: i.ref ? await toDataUrl(i.ref) : null })));
   // The private calendar link is a secret that grants read access to the calendar, so it never goes into a backup.
   const { ics, ...safe } = settings();
   return new Blob([JSON.stringify({ v: 1, at: Date.now(), settings: safe, items, log: await allLogs() })], { type: 'application/json' });
@@ -66,10 +74,11 @@ export async function importAll(file) {
   const have = Object.fromEntries((await allItems()).map((i) => [i.id, i]));
   for (const i of data.items) {
     if (i.img) i.img = await (await fetch(i.img)).blob();
+    if (i.ref) i.ref = await (await fetch(i.ref)).blob();
     i.created ||= Date.now(); // inbox finds start their clock when they enter the app
     // Importing again never undoes your work: what you confirmed, edited or photographed wins; a new photo only fills a gap.
     const mine = have[i.id];
-    await putItem(mine ? { ...i, ...mine, ...(mine.img ? {} : { img: i.img, cut: i.cut, color: i.img ? i.color : mine.color, photoFrom: i.photoFrom }) } : i);
+    await putItem(mine ? { ...i, ...mine, ...(mine.img ? {} : { img: i.img, cut: i.cut, color: i.img ? i.color : mine.color, photoFrom: i.photoFrom }), ref: mine.ref || i.ref, refNote: mine.refNote || i.refNote } : i);
   }
   for (const l of data.log || []) await putLog(l);
   if (data.settings) { const { ics, ...rest } = data.settings; saveSettings(rest); }

@@ -215,3 +215,6 @@ body.bedside .nav { display: none; }
 .why .ctx { margin-top: 6px; color: var(--walnut); }
 .tmr .stage { max-width: min(440px, 40dvh * 354 / 338); }
 .eg { font: 700 11px/1 var(--body); color: var(--olive); }
+.piece-img.refshot { object-fit: cover; object-position: top; border-radius: 4px; }
+.tile.hasref { padding: 0; overflow: hidden; } .tile.hasref .refshot { border-radius: 6px; }
+.tile.tall:has(.refshot) { padding: 0; overflow: hidden; }

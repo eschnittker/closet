@@ -1,6 +1,6 @@
 // Small DOM helpers and shared pieces of the "Already Yours" look.
 import { garmentSvg } from './garments.js';
-import { photoUrl } from './store.js';
+import { photoUrl, refUrl } from './store.js';
 
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -37,6 +37,8 @@ export const wordmark = () => h('span', { class: 'wordmark' }, icon('bow', 'bow'
 export function visual(it, { decorative } = {}) {
   const url = photoUrl(it);
   if (url) return h('img', { class: 'piece-img' + (it.cut === false ? ' raw' : ''), src: url, alt: decorative ? '' : it.name || it.sub, draggable: false });
+  const ref = refUrl(it);
+  if (ref) return h('img', { class: 'piece-img refshot', src: ref, alt: decorative ? '' : `Shop photo of ${it.name || it.sub}`, draggable: false });
   return h('span', { class: 'piece-svg', html: garmentSvg(it.sub, it.color) });
 }
 

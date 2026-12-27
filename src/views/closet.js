@@ -132,6 +132,7 @@ export function showItem(it) {
       h('div', {}, h('span', {}, 'Paid'), h('b', {}, it.price ? money(it.price) : '—'))),
     it.note && h('p', { class: 'quote' }, `“${it.note}”`),
     it.hamper && h('p', { class: 'fine' }, 'In the hamper, so it is left out of looks.'),
+    needsPhoto(it) && it.ref && h('p', { class: 'fine' }, 'This is the shop’s photo, worn by a model. It helps you recognise the piece, but looks need a photo of the piece on its own.' + (it.refNote ? ' ' + it.refNote : '')),
     needsPhoto(it) ? h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(it); } }, icon('plus'), 'Add a photo')
       : h('button', { class: 'btn primary', disabled: !!it.hamper, onclick: () => { s.close(); S.subject = it.id; go('looks'); } }, icon('hanger'), `Style this ${TYPES[it.sub]?.label.split(' /')[0].toLowerCase() || 'piece'}`),
     h('div', { class: 'row between' },
@@ -154,6 +155,7 @@ function reviewInbox() {
       h('span', { class: 'tile tall' }, visual(it)),
       h('h2', { class: 'title sm' }, display(it)),
       h('p', { class: 'sub' }, [it.source, it.bought, it.maybeReturned && 'may have been returned'].filter(Boolean).join(' · ')),
+      it.ref && h('p', { class: 'fine' }, 'Shop photo, to help you recognise it.' + (it.refNote ? ' ' + it.refNote : '')),
       h('button', { class: 'btn primary', onclick: () => decide(true) }, 'Still own it'),
       h('div', { class: 'grid2', style: { width: '100%' } },
         h('button', { class: 'btn small', onclick: () => decide(false) }, 'Returned'),
@@ -205,8 +207,8 @@ export function closetView() {
     h('div', { class: 'tabs' }, ...GROUPS.map(([g, l]) => h('button', { class: S.filter === g ? 'on' : '', onclick: () => { S.filter = g; render(); } }, l))),
     todo ? h('p', { class: 'fine' }, `${todo} waiting for a photo${S.settings.photosOnly ? ', and left out of looks until then' : ''}. Tap one to photograph it.`) : null,
     shown.length
-      ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card', onclick: () => (needsPhoto(it) ? startAdd(it) : showItem(it)) },
-        h('span', { class: 'tile' + (needsPhoto(it) ? ' todo' : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo')),
-        h('b', {}, display(it)), it.sample && h('span', { class: 'eg' }, 'Example'), h('span', { class: 'm' }, it.source || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
+      ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card', onclick: () => (needsPhoto(it) && !it.ref ? startAdd(it) : showItem(it)) },
+        h('span', { class: 'tile' + (needsPhoto(it) ? (it.ref ? ' hasref' : ' todo') : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo')),
+        h('b', {}, display(it)), it.sample && h('span', { class: 'eg' }, 'Example'), h('span', { class: 'm' }, [it.source, it.colorName].filter(Boolean).join(' · ') || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
       : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: addSheet }, icon('plus'), 'Add your own')));
 }

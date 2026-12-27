@@ -60,7 +60,13 @@ export async function processPhoto(file, onProgress) {
       console.warn('Background removal unavailable, keeping the original photo', e);
     }
   }
-  if (cut) canvas = trim(canvas);
+  if (cut) {
+    // Faint leftovers of the background would stretch the crop and show as haze, so drop them.
+    const c2 = canvas.getContext('2d', { willReadFrequently: true }), px = c2.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 3; i < px.data.length; i += 4) if (px.data[i] < 110) px.data[i] = 0;
+    c2.putImageData(px, 0, 0);
+    canvas = trim(canvas);
+  }
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   // With no cut-out the edges are background, so read the colour from the middle of the frame.
   const m = cut ? 0 : 0.3, { width: w, height: h } = canvas;

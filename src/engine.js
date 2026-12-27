@@ -275,7 +275,7 @@ export function suggest(closet, ctx, n = 3, opts = {}) {
 // The lesson to show after a switch: one about the piece that changed, if there is one.
 export const lessonAbout = (o, slots = []) => o.lessons.find((l) => l.slots.some((k) => slots.includes(k))) || o.lesson;
 
-const last = (it) => (it.name ? it.name.trim().split(/\s+/).pop().toLowerCase() : TYPES[it.sub].label.split(' /')[0].toLowerCase());
+const last = (it) => (it.name ? it.name.replace(/\(.*\)/g, '').trim().split(/\s+/).pop().toLowerCase() : TYPES[it.sub].label.split(' /')[0].toLowerCase());
 
 // One visible styling detail and something to try in the mirror. Nothing here claims a fit, length or warmth
 // the closet does not record: each instruction says what to look at and what to do if it is not right.
