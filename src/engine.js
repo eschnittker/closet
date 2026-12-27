@@ -275,7 +275,8 @@ export function suggest(closet, ctx, n = 3, opts = {}) {
 // The lesson to show after a switch: one about the piece that changed, if there is one.
 export const lessonAbout = (o, slots = []) => o.lessons.find((l) => l.slots.some((k) => slots.includes(k))) || o.lesson;
 
-const last = (it) => (it.name ? it.name.replace(/\(.*\)/g, '').trim().split(/\s+/).pop().toLowerCase() : TYPES[it.sub].label.split(' /')[0].toLowerCase());
+const kind = (it) => TYPES[it.sub].label.split(' /')[0].toLowerCase();
+const last = (it) => { const w = it.name ? it.name.replace(/\(.*\)/g, '').trim().split(/\s+/).pop() : ''; return /^[a-z]{3,}$/i.test(w) && !/^[A-Z0-9]+$/.test(w) ? w.toLowerCase() : kind(it); };
 
 // One visible styling detail and something to try in the mirror. Nothing here claims a fit, length or warmth
 // the closet does not record: each instruction says what to look at and what to do if it is not right.
@@ -290,9 +291,11 @@ function lessonsFor(out, h, flats) {
   if (top && bottom?.sub === 'skirt') add('tuck-skirt', ['top', 'bottom'], top.sub === 'sweater' ? 'Front tuck at the waistband' : 'Tucked in and bloused', top.sub === 'sweater'
     ? `Tuck just the front of the ${n(top)} into the ${n(bottom)} and leave the back out, so the waistband shows.`
     : `Tuck the ${n(top)} in all the way, then pull it up a finger's width so it blouses over the waistband of the ${n(bottom)}.`);
-  if (top && bottom && ['jeans', 'trousers'].includes(bottom.sub)) add('tuck-trouser', ['top', 'bottom'], top.sub === 'sweater' ? 'Front tuck, waistband showing' : 'Tucked in, sleeves rolled', top.sub === 'sweater'
+  if (top && bottom && ['jeans', 'trousers'].includes(bottom.sub)) add('tuck-trouser', ['top', 'bottom'], top.sub === 'sweater' ? 'Front tuck, waistband showing' : /overall|dungaree/i.test(bottom.name || '') ? 'Under the bib' : top.sub === 'shirt' ? 'Tucked in, sleeves rolled' : 'Tucked in, waistband showing', top.sub === 'sweater' && !/overall|dungaree/i.test(bottom.name || '')
     ? `Tuck the front few inches of the ${n(top)} into the ${n(bottom)} and let the sides fall. You should be able to see the waistband in the mirror.`
-    : `Tuck the ${n(top)} into the ${n(bottom)}, then roll each sleeve twice.`);
+    : /overall|dungaree/i.test(bottom.name || '') ? `Wear the ${n(top)} under the bib of the ${n(bottom)}. Try one strap undone and see which you prefer.`
+      : top.sub === 'shirt' ? `Tuck the ${n(top)} into the ${n(bottom)}, then roll each sleeve twice.`
+        : `Tuck the ${n(top)} into the ${n(bottom)} so the waistband shows, then pull it out a little so it is not tight.`);
   if (skirted && shoes?.sub === 'boots') add('hem-boots', ['shoes'], 'Boots under the hem', `Try the ${n(skirted)} with the ${n(shoes)} on before you decide. If the hem catches on the boot tops when you walk, ${flats ? `try the ${n(flats)} indoors` : 'choose other shoes'}.`);
   if (skirted && shoes && ['flats', 'sneakers', 'sandals', 'heels'].includes(shoes.sub)) add('hem-flats', ['shoes'], `${cap(last(shoes))} and space below the hem`,
     `The ${n(shoes)} leave more space below the hem than boots would.` + (bag && pairScore(shoes.color, bag.color).why === 'tonal' ? ` Repeat their ${colorFamily(shoes.color)} with the ${n(bag)}.` : ''));

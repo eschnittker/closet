@@ -78,7 +78,7 @@ export async function importAll(file) {
     i.created ||= Date.now(); // inbox finds start their clock when they enter the app
     // Importing again never undoes your work: what you confirmed, edited or photographed wins; a new photo only fills a gap.
     const mine = have[i.id];
-    await putItem(mine ? { ...i, ...mine, ...(mine.img ? {} : { img: i.img, cut: i.cut, color: i.img ? i.color : mine.color, photoFrom: i.photoFrom }), ref: mine.ref || i.ref, refNote: mine.refNote || i.refNote } : i);
+    await putItem(mine ? { ...i, ...mine, ...(mine.img ? {} : { img: i.img, cut: i.cut, color: i.img ? (mine.color && mine.color !== '#888888' && mine.color !== '#9a9186' ? mine.color : i.color) : mine.color, photoFrom: i.photoFrom }), ref: mine.ref || i.ref, price: mine.price ?? i.price, listPrice: mine.listPrice ?? i.listPrice, link: mine.link || i.link, size: mine.size || i.size, colorName: mine.colorName || i.colorName, print: mine.print || i.print, refNote: mine.refNote || i.refNote } : i);
   }
   for (const l of data.log || []) await putLog(l);
   if (data.settings) { const { ics, ...rest } = data.settings; saveSettings(rest); }

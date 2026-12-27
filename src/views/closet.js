@@ -3,7 +3,7 @@ import { h, visual, sheet, seg, toast, wordmark, icon } from '../ui.js';
 import { S, render, reload, go } from '../state.js';
 import { TYPES, CATS, catOf, nameOf } from '../engine.js';
 import { colorFamily, PALETTE } from '../color.js';
-import { putItem, delItem, newItem, saveSettings, importAll } from '../store.js';
+import { putItem, delItem, newItem, saveSettings, importAll, refUrl } from '../store.js';
 import { garmentSvg } from '../garments.js';
 import { processPhoto } from '../cutout.js';
 import { lookUp, fetchPhoto, shrink } from '../link.js';
@@ -126,10 +126,14 @@ export function showItem(it) {
   const wears = it.wears?.length || 0;
   const cost = it.price != null ? it.price : it.listPrice || null;
   const set = async (patch) => { Object.assign(it, patch); await putItem(it); await reload(); render(); };
+  const hero = h('span', { class: 'hero-img' }, visual(it));
+  let worn = false;
+  const flip = it.img && it.ref ? h('button', { class: 'link flip', onclick: (e) => { worn = !worn; hero.replaceChildren(worn ? h('img', { class: 'piece-img refshot', src: refUrl(it), alt: `${display(it)} as the shop shows it worn` }) : visual(it)); hero.parentElement.classList.toggle('showing-worn', worn); e.currentTarget.textContent = worn ? 'See the flat lay' : 'See it worn'; } }, 'See it worn') : null;
   const s = sheet(h('div', { class: 'detail' },
-    h('span', { class: 'tile tall' }, visual(it),
+    h('span', { class: 'tile tall' }, hero,
       h('button', { class: 'keeper', 'aria-label': it.fav ? 'Remove from keepers' : 'Mark as a keeper', onclick: async () => { await set({ fav: !it.fav }); s.close(); showItem(it); } },
         it.fav && h('i', { class: 'gingham' }), it.fav && 'Keeper', h('span', { class: 'ic', html: icon('heart').innerHTML, style: it.fav ? { fill: 'currentColor' } : null }))),
+    flip,
     h('div', {}, it.source && h('p', { class: 'eyebrow' }, it.source), h('h2', { class: 'title' }, display(it)),
       h('p', { class: 'sub' }, it.fiber || 'Fabric not checked yet')),
     h('div', { class: 'stats' },
@@ -146,6 +150,7 @@ export function showItem(it) {
       h('a', { class: 'link', href: it.affiliate || it.link, target: '_blank', rel: 'noopener' }, it.affiliate ? 'Your link for this piece' : 'Product page', icon('next')),
       h('button', { class: 'link quiet', onclick: async (e) => { try { await navigator.clipboard.writeText(it.affiliate || it.link); e.currentTarget.textContent = 'Copied'; } catch { toast(it.affiliate || it.link); } } }, 'Copy link')),
     it.hamper && h('p', { class: 'fine' }, 'In the hamper, so it is left out of looks.'),
+    it.photoFrom === 'ai' && h('p', { class: 'fine' }, 'This flat lay was generated from the shop’s photo, so small details may differ from your piece. Replace it with your own photo whenever you like.'),
     needsPhoto(it) && it.ref && h('p', { class: 'fine' }, 'This is the shop’s photo, worn by a model. It helps you recognise the piece, but looks need a photo of the piece on its own.' + (it.refNote ? ' ' + it.refNote : '')),
     needsPhoto(it) && it.link && !it.ref ? h('button', { class: 'btn', onclick: () => { s.close(); linkSheet(it); } }, 'Get the shop’s photos') : null,
     needsPhoto(it) ? h('button', { class: 'btn primary', onclick: () => { s.close(); startAdd(it); } }, icon('plus'), 'Add a photo')
@@ -369,7 +374,7 @@ export function closetView() {
     todo ? h('p', { class: 'fine' }, `${todo} waiting for a photo${S.settings.photosOnly ? ', and left out of looks until then' : ''}. Tap one to photograph it.`) : null,
     shown.length
       ? h('div', { class: 'grid' }, ...shown.map((it) => h('button', { class: 'card' + (sel?.has(it.id) ? ' picked' : ''), 'aria-pressed': sel ? String(sel.has(it.id)) : null, onclick: () => { if (sel) { sel.has(it.id) ? sel.delete(it.id) : sel.add(it.id); return render(); } needsPhoto(it) && !it.ref && !it.link ? startAdd(it) : showItem(it); } },
-        h('span', { class: 'tile' + (needsPhoto(it) ? (it.ref ? ' hasref' : ' todo') : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), sel?.has(it.id) && h('span', { class: 'tick' }, icon('check')), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo')),
+        h('span', { class: 'tile' + (needsPhoto(it) ? (it.ref ? ' hasref' : ' todo') : '') + (it.hamper ? ' out' : '') }, visual(it, { decorative: true }), sel?.has(it.id) && h('span', { class: 'tick' }, icon('check')), needsPhoto(it) && h('i', { class: 'tag' }, '+ Photo'), it.hamper && h('i', { class: 'tag r' }, 'Hamper'), !it.hamper && it.photoFrom === 'retailer' && h('i', { class: 'tag r' }, 'Shop photo'), !it.hamper && it.photoFrom === 'ai' && h('i', { class: 'tag r' }, 'AI flat lay')),
         h('b', {}, display(it)), it.sample && h('span', { class: 'eg' }, 'Example'), h('span', { class: 'm' }, [it.source, it.colorName].filter(Boolean).join(' · ') || it.fiber || `${colorFamily(it.color)} ${TYPES[it.sub]?.label.toLowerCase() || ''}`))))
       : h('div', { class: 'stack' }, h('p', { class: 'sub' }, 'Nothing here yet.'), h('button', { class: 'btn primary', onclick: addSheet }, icon('plus'), 'Add your own')),
     sel && sel.size ? h('div', { class: 'cta selbar' }, h('button', { class: 'btn primary', onclick: () => letGo(items.filter((i) => sel.has(i.id)), () => { S.select = null; render(); }) }, `Let go of ${sel.size} piece${sel.size === 1 ? '' : 's'}`)) : null);

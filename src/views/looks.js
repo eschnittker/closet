@@ -17,7 +17,7 @@ function forgotten(closet) {
 // What makes this look different from the piece on its own, in plain words.
 function describe(o, subject) {
   const parts = [o.slots.outer, o.slots.top, o.slots.bottom, o.slots.dress].filter((i) => i && i.id !== subject.id).slice(0, 1).map((i) => `the ${display(i).toLowerCase()}`);
-  if (o.slots.shoes) parts.push(o.slots.shoes.name?.replace(/\(.*\)/g, '').trim().split(/\s+/).pop().toLowerCase() || TYPES[o.slots.shoes.sub].label.split(' /')[0].toLowerCase());
+  if (o.slots.shoes) { const w = (o.slots.shoes.name || '').replace(/\(.*\)/g, '').trim().split(/\s+/).pop(); parts.push(/^[a-z]{3,}$/i.test(w) && !/^[A-Z0-9]+$/.test(w) ? w.toLowerCase() : TYPES[o.slots.shoes.sub].label.split(' /')[0].toLowerCase()); }
   return parts.length ? 'With ' + parts.join(' and ') : 'On its own';
 }
 
